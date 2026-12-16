@@ -73,7 +73,10 @@ class Controller:
         log_event("paused", source=source, reason=reason or source)
         self._suspend_targets()
         if notify:
-            self._notify("AISentinel：AI 已暂停", "按热键或执行 aisentinel resume 恢复")
+            self._notify(
+                "AISentinel：AI 已暂停",
+                "按全局热键、点右下角托盘「恢复 AI」，或执行 aisentinel resume 恢复",
+            )
         return Transition(new, True)
 
     def resume(self, source: str = "cli", *, notify: bool = True) -> Transition:
@@ -121,7 +124,10 @@ class Controller:
         log_event("locked", source=source, reason=reason or source)
         self._suspend_targets()
         if notify:
-            self._notify("AISentinel：AI 已锁定", "需执行 aisentinel unlock 解锁")
+            self._notify(
+                "AISentinel：AI 已锁定",
+                "需右键托盘选「解锁 AI」或执行 aisentinel unlock 解锁",
+            )
         return Transition(new, True)
 
     def unlock(self, source: str = "cli", *, notify: bool = True) -> Transition:

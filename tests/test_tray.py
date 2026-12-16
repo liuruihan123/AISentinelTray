@@ -10,8 +10,10 @@ from aisentinel import icons, tray
 from aisentinel.backends import autostart
 from aisentinel.service import (
     _windowed_name,
+    autostart_argv,
     listener_argv,
     settings_argv,
+    tray_argv,
     windowed_program,
 )
 from aisentinel.state import State, read_state, write_state
@@ -264,12 +266,41 @@ def test_source_launchers_use_module(monkeypatch) -> None:
     assert settings_argv(logs_only=True)[-1] == "--logs"
 
 
-def test_autostart_uses_listener_argv(monkeypatch, tmp_path: Path) -> None:
+def test_autostart_uses_tray_argv_on_windows(monkeypatch, tmp_path: Path) -> None:
+    """Windows 冻结版自启应启动托盘（右下角图标 + 自动拉监听），而非无窗口监听。"""
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    exe = tmp_path / "AISentinelTray.exe"
+    monkeypatch.setattr(sys, "platform", "win32")
+    console = tmp_path / "AISentinel.exe"
+    tray_exe = tmp_path / "AISentinelTray.exe"
+    for p in (console, tray_exe):
+        p.write_bytes(b"x")
+    monkeypatch.setattr(sys, "executable", str(console))
+
+    assert autostart_argv() == [str(tray_exe)]
+    assert autostart._command_argv() == [str(tray_exe)]
+    assert autostart_argv() != listener_argv()
+
+
+def test_autostart_falls_back_to_listener_off_windows(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """非 Windows 冻结版没有独立托盘 exe，自启沿用无窗口监听。"""
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    exe = tmp_path / "AISentinel"
     exe.write_bytes(b"x")
     monkeypatch.setattr(sys, "executable", str(exe))
-    assert autostart._command_argv() == listener_argv()
+    assert tray_argv() is None
+    assert autostart_argv() == listener_argv()
+
+
+def test_autostart_source_falls_back_to_listener(monkeypatch) -> None:
+    """源码环境可能缺 pystray，自启沿用监听版作为安全回退。"""
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert autostart_argv() == listener_argv()
+    # tray_argv 在源码环境仍可用于用户主动启动托盘
+    assert tray_argv()[-3:] == ["-m", "aisentinel", "tray"]
 
 
 # ---------------------------------------------------------------------------
@@ -301,3 +332,31 @@ def test_cursor_pos_returns_ints() -> None:
     pos = tray.cursor_pos()
     assert len(pos) == 2
     assert isinstance(pos[0], int) and isinstance(pos[1], int)
+
+
+def test_frozen_tray_defaults_to_native_so_icon_shows(monkeypatch) -> None:
+    """冻结版默认原生托盘：run_detached 在无 COM 初始化的线程里图标不显示。
+
+    回归测试：确保打包后右下角能看到图标（原生 menu 的 icon.run() 稳定）。
+    """
+    monkeypatch.delenv("AISENTINEL_TRAY_POPUP", raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert tray._use_popup_tray() is False
+
+
+def test_source_tray_uses_popup_on_windows(monkeypatch) -> None:
+    monkeypatch.delenv("AISENTINEL_TRAY_POPUP", raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert tray._use_popup_tray() is True
+
+
+def test_tray_popup_env_overrides(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("AISENTINEL_TRAY_POPUP", "1")
+    assert tray._use_popup_tray() is True
+    monkeypatch.setenv("AISENTINEL_TRAY_POPUP", "0")
+    assert tray._use_popup_tray() is False
+    monkeypatch.delenv("AISENTINEL_TRAY_POPUP", raising=False)

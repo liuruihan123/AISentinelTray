@@ -534,6 +534,64 @@ def test_block_notify_is_throttled(
     assert "读取文件" in sent[0][1]
 
 
+def test_paused_block_notifies_with_recovery_hint(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """暂停状态下被拦要弹通知，且明确告知三种恢复方式。"""
+    sent: list[tuple[str, str]] = []
+    monkeypatch.delenv("AISENTINEL_NO_TOAST", raising=False)
+    monkeypatch.delenv("AISENTINEL_NO_NOTIFY", raising=False)
+    monkeypatch.setattr(
+        hooks, "_send_block_notify", lambda title, body: sent.append((title, body))
+    )
+    save_policy(capabilities={"shell": "ask"})
+    write_state(State.PAUSED, "test-pause")
+
+    result = _pre("Bash", {"command": "echo hi"})
+
+    assert result.exit_code == 2
+    assert "暂停" in result.stderr
+    assert len(sent) == 1
+    assert "已暂停" in sent[0][0]
+    for hint in ("热键", "恢复 AI", "aisentinel resume"):
+        assert hint in sent[0][1]
+
+
+def test_locked_block_notifies_with_unlock_hint(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[tuple[str, str]] = []
+    monkeypatch.delenv("AISENTINEL_NO_TOAST", raising=False)
+    monkeypatch.delenv("AISENTINEL_NO_NOTIFY", raising=False)
+    monkeypatch.setattr(
+        hooks, "_send_block_notify", lambda title, body: sent.append((title, body))
+    )
+    save_policy(capabilities={"shell": "ask"})
+    write_state(State.LOCKED, "test-lock")
+
+    result = _pre("Bash", {"command": "echo hi"})
+
+    assert result.exit_code == 2
+    assert "锁定" in result.stderr
+    assert len(sent) == 1
+    assert "已锁定" in sent[0][0]
+    assert "aisentinel unlock" in sent[0][1]
+
+
+def test_state_notice_is_throttled(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[tuple[str, str]] = []
+    monkeypatch.delenv("AISENTINEL_NO_TOAST", raising=False)
+    monkeypatch.delenv("AISENTINEL_NO_NOTIFY", raising=False)
+    monkeypatch.setattr(
+        hooks, "_send_block_notify", lambda title, body: sent.append((title, body))
+    )
+    hooks._notify_state_blocked(State.PAUSED, "原因一")
+    hooks._notify_state_blocked(State.PAUSED, "原因二")
+    assert len(sent) == 1
+
+
 def test_request_approval_dedupes_repeated_hook(
     isolated_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

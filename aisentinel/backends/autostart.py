@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 from ..paths import listener_log_file
-from ..service import listener_argv
+from ..service import autostart_argv
 
 APP_NAME = "AISentinel"
 WINDOWS_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -26,7 +26,8 @@ LAUNCH_AGENT_LABEL = "com.aisentinel.listener"
 SYSTEMD_UNIT = "aisentinel.service"
 
 
-_command_argv = listener_argv  # 自启命令与 ``start`` 共用（含托盘版 exe 的推断）
+# Windows 冻结版自启托盘（右下角图标 + 自动拉监听），其它平台沿用监听版
+_command_argv = autostart_argv
 
 
 # ---------------------------------------------------------------------------

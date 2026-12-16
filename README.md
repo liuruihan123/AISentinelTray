@@ -16,7 +16,7 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 | AI 权限与拦截策略 | 设置窗口「权限与拦截」页两张卡片，逐项点击彩色按钮切换 **允许 / 仅警告 / 询问用户 / 拦截 / 暂停 AI / 锁定 AI**（「询问用户」= 拦截并弹确认卡片，用户点「允许继续」则 AI 继续执行本次操作）：**AI 权限控制**（12 类能力：读取/写入/删除文件、执行终端命令、控制鼠标、控制键盘、查看屏幕/截屏、读写剪贴板、浏览器操作、网络访问/上传、启动/切换应用、修改系统设置；默认全部允许）；**敏感信息与危险操作**（7 个内置保护项：密钥与登录凭据、浏览器保存的密码与 Cookie、聊天与邮件记录、加密钱包与助记词、个人文档与相册、摄像头/麦克风/录音、磁盘/关机/系统修改；默认按风险启用）；存 `~/.aisentinel/policy.json`，也可 `aisentinel policy show/set/reset` |
 | WorkBuddy / Claude Code Hook 桥接 | **PreToolUse Hook**：WorkBuddy、Claude Code、CodeBuddy 每次工具调用前把工具名与入参交给 AISentinel 判定（`Bash`→`shell.exec`、`Read`→`file.read`、`Write/Edit`→`file.write`、`Glob/Grep`→`file.search`、`WebFetch`→`network.fetch`、`mcp__browser__*`/`mcp__playwright__*`→`browser.*`（受「浏览器操作」权限控制）、其它 `mcp__*`→`mcp.*`）；命中拦截返回退出码 2 直接阻止执行，暂停/锁定状态下所有工具调用一并阻止；活动日志记录每个工具动作。命令：`aisentinel hook pre-tool`，或轻量 `AISentinelHook.exe` |
 | AI 代理进程自动识别 | `aisentinel agents` 列出运行中的 WorkBuddy、OpenAI ChatGPT·Skydive、Claude / Claude Code、Codex、Cursor、Windsurf、Trae、OpenHands、browser-use、Aider、Gemini CLI；打开 `watch_agents` 后暂停/锁定会连带冻结这些进程，暂停期间新启动的代理也会被补冻（`doctor` 同步显示） |
-| 后台常驻 + 开机自启 | `start` 后台运行（不占终端），重复启动有单实例保护；`autostart install` 注册登录自启（Windows Run 键 / macOS LaunchAgent / Linux systemd user），也可直接在设置窗口或托盘里勾选 |
+| 后台常驻 + 开机自启 | `start` 后台运行（不占终端），重复启动有单实例保护；`autostart install` 注册登录自启（Windows Run 键 / macOS LaunchAgent / Linux systemd user），也可直接在设置窗口或托盘里勾选。**Windows 冻结版自启的是托盘程序**：登录后右下角直接出现图标，并自动拉起后台监听，单击图标即可暂停/恢复，不会再出现"自启后没图标、暂停后找不到恢复入口"的情况 |
 | 系统通知 | Windows：AISentinel 自绘通知卡片（深/浅色自适应、状态色图标、右下角堆叠、淡入淡出，不抢焦点）；macOS `osascript`、Linux `notify-send`；缺 tkinter 时 Windows 回退 PowerShell 气泡，再失败降级终端输出 |
 | 界面主题 | 窗口/面板/通知统一调色板（`theme.py`）：自动读取系统深色模式（可用 `AISENTINEL_THEME=light\|dark` 强制），圆角卡片、按钮、开关、徽标、细滚动条全部自绘，摆脱 ttk 的 Win7 灰色默认外观 |
 | 清晰活动日志 | 一条动作一行中文时间线：时间 / 状态 / 动作类型 / 详情 / 原因；`aisentinel log` 或设置窗口“查看活动记录”可读 |
@@ -33,7 +33,7 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 
 - `AISentinelTray.exe` —— **托盘版**，双击即启动托盘并自动确保后台监听运行（推荐普通用户）
 - `AISentinel.exe` —— 控制台版，敲命令用（状态、日志、配置、自检、开机自启）
-- `AISentinelw.exe` —— 无窗口版，后台常驻与开机自启自动选用
+- `AISentinelw.exe` —— 无窗口版，托盘/监听进程在后台自动选用（Windows 开机自启优先用托盘版，以便右下角有图标）
 - `AISentinelHook.exe` —— **Hook 桥接器**（约 9MB，无 tkinter/托盘依赖），供 WorkBuddy / Claude Code / CodeBuddy 的 PreToolUse Hook 调用；放任意目录并在 Hook 配置中写绝对路径
 
 ```powershell
@@ -59,6 +59,8 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 
 > 托盘、设置窗与通知卡片都是自绘圆角窗口，并自动跟随 Windows 深色模式（深色标题栏 + 深色卡片）。
 
+> **关于托盘图标的显示方式**：源码运行时（有 tkinter）用自绘圆角面板，更美观；**打包后的 `AISentinelTray.exe` 默认用系统原生托盘菜单**——因为 PyInstaller 冻结环境里自绘托盘的后台线程缺少 COM 初始化，图标可能不显示（点了没反应、看不到图标）。原生菜单同样带「恢复 AI / 锁定 / 解锁 / 开机自启 / 设置」全部操作，图标稳定显示在右下角。如需在打包版强制自绘，设环境变量 `AISENTINEL_TRAY_POPUP=1` 再启动（仅在图标能正常显示时建议开启）。
+
 > exe 尚未进行代码签名，首次运行 Windows SmartScreen 可能提示“未知发布者”，点“更多信息 → 仍要运行”即可；签名方案见 [docs/SIGNING.md](docs/SIGNING.md)。
 
 ### 方式二：Python 安装（开发者 / 集成代理）
@@ -79,7 +81,7 @@ aisentinel log                  # 查看清晰活动日志
 
 ### 方式三：macOS（二进制包或源码运行）
 
-**直接下载二进制包（推荐，无需 Python）**：到 [Releases](https://github.com/liuruihan123/AISentinelTray/releases) 下载 `AISentinel-0.7.1-macos-arm64.zip`（Apple Silicon）或 `AISentinel-0.7.1-macos-x86_64.zip`（Intel）；解压后**右键 → 打开** `安装并启动.command`（若被 Gatekeeper 拦下：`xattr -dr com.apple.quarantine <解压目录>` 后再运行）。脚本会注册 WorkBuddy / Claude Code Hook、跑自检并打开 `AISentinel.app`；首次需要在 系统设置 → 隐私与安全性 → 辅助功能 勾选 **AISentinel**。详细说明与排查看 [docs/MACOS.md](docs/MACOS.md)。
+**直接下载二进制包（推荐，无需 Python）**：到 [Releases](https://github.com/liuruihan123/AISentinelTray/releases) 下载 `AISentinel-0.7.2-macos-arm64.zip`（Apple Silicon）或 `AISentinel-0.7.2-macos-x86_64.zip`（Intel）；解压后**右键 → 打开** `安装并启动.command`（若被 Gatekeeper 拦下：`xattr -dr com.apple.quarantine <解压目录>` 后再运行）。脚本会注册 WorkBuddy / Claude Code Hook、跑自检并打开 `AISentinel.app`；首次需要在 系统设置 → 隐私与安全性 → 辅助功能 勾选 **AISentinel**。详细说明与排查看 [docs/MACOS.md](docs/MACOS.md)。
 
 也可以继续用源码 + 虚拟环境运行：
 
@@ -127,6 +129,13 @@ bash scripts/macos/install.sh              # 检查 python3 + tkinter，创建 .
 | `locked` | 已锁定，热键失效 | **必须** `aisentinel unlock`，或在托盘面板/设置窗点“解锁” |
 
 单击热键在 `running` / `paused` 间切换；双击进入 `locked`。锁定后热键与单击操作无效，只有解锁菜单/CLI 才能解除。
+
+> **被拦了想让 AI 继续？先看右下角通知的标题：**
+> - **「AI 已暂停 / 已锁定」**：这是全局急停，所有操作都被挡下，**故意不弹「允许继续」按钮**。要继续就先恢复：按热键 `Ctrl+Shift+P`（锁定无效）、点右下角托盘图标选「恢复 AI / 解锁 AI」，或执行 `aisentinel resume` / `aisentinel unlock`。找不到图标时先双击 `AISentinelTray.exe` 把托盘打开。
+> - **「需要你确认」**（`ask` 询问用户）：这一步弹的是确认卡片，点 **「允许继续」** 就放行本次、AI 接着干，点「拦截」或超时则阻止。
+> - **「已拦截 AI 操作」**（`block`）：硬拦截，不改状态，没有继续按钮；确实想放行就在设置里把该项改成「询问用户」。
+>
+> 暂停 / 锁定时 AISentinel 会弹一条**带恢复方法的桌面通知**（8 秒内合并，不刷屏），并在阻止原因里写明怎么恢复，不会让你"被拦了却不知道往哪点"。
 
 **什么时候会暂停 / 制止 AI？**
 

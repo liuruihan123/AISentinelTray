@@ -417,6 +417,19 @@ def _run_native_tray(pystray: Any, stop: threading.Event, make_icon_image: Any) 
     return 0
 
 
+def _use_popup_tray() -> bool:
+    """是否使用自绘面板托盘。
+
+    源码环境默认自绘（更美观）；冻结版默认原生（pystray 的 run_detached
+    工作线程未初始化 COM，图标可能不注册）。``AISENTINEL_TRAY_POPUP``
+    可显式覆盖：1/true/yes/on 强制自绘，其它值强制原生。
+    """
+    popup_env = os.environ.get("AISENTINEL_TRAY_POPUP")
+    if popup_env is None:
+        return sys.platform == "win32" and not getattr(sys, "frozen", False)
+    return popup_env.strip().lower() in ("1", "true", "yes", "on")
+
+
 def run_tray() -> int:
     """启动托盘主循环；返回进程退出码。"""
     try:
@@ -433,7 +446,7 @@ def run_tray() -> int:
 
     try:
         stop = threading.Event()
-        if sys.platform == "win32":
+        if _use_popup_tray():
             code = _run_popup_tray(pystray, stop, make_icon_image)
             if code is not None:
                 return code

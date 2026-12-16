@@ -171,6 +171,55 @@ def _notify_blocked(action: str, reason: str) -> None:
     _send_block_notify("AISentinel：已拦截 AI 操作", body)
 
 
+def _claim_state_notice() -> bool:
+    """暂停/锁定提示的合并窗口：连续拦截只提醒一次，避免刷屏。"""
+    if os.environ.get("AISENTINEL_NO_TOAST") or os.environ.get("AISENTINEL_NO_NOTIFY"):
+        return False
+    try:
+        stamp = paths.home() / "runtime" / "state-notice.stamp"
+        now = time.time()
+        try:
+            last = float(stamp.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            last = 0.0
+        if now - last < _BLOCK_NOTIFY_INTERVAL:
+            return False
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(f"{now:.3f}", encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+def _notify_state_blocked(state: State, reason: str) -> None:
+    """AI 在暂停/锁定状态下被拦时，明确告诉用户如何恢复。
+
+    暂停/锁定是有意的急停，此时不弹「允许继续」卡片（避免绕过急停），但必须
+    让用户看到一条带恢复方法的通知，否则会陷入"被拦了却不知道怎么继续"。
+    """
+    if not _claim_state_notice():
+        return
+    try:
+        combo = str(load_config().get("hotkey") or "<ctrl>+<shift>+p")
+    except Exception:  # noqa: BLE001 - 配置损坏也要给出兜底提示
+        combo = "<ctrl>+<shift>+p"
+    detail = f"（{reason}）" if reason else ""
+    if state == State.PAUSED:
+        title = "AISentinel：AI 已暂停，操作被拦"
+        body = (
+            f"AI 想做的操作已阻止{detail}。"
+            f"恢复方法：按热键 {combo}，或点右下角托盘图标选「恢复 AI」，"
+            "或执行 aisentinel resume。"
+        )
+    else:
+        title = "AISentinel：AI 已锁定，操作被拦"
+        body = (
+            f"AI 想做的操作已阻止{detail}。"
+            "锁定需显式解锁：右键托盘选「解锁 AI」或执行 aisentinel unlock。"
+        )
+    _send_block_notify(title, body)
+
+
 def _request_approval(
     action: str, detail: str, reason: str, timeout: float
 ) -> bool | None:
@@ -690,10 +739,17 @@ def evaluate_pre_tool(
         source=source,
         reason=snap.reason,
     )
+    _notify_state_blocked(snap.state, str(snap.reason or ""))
     if snap.state == State.PAUSED:
-        message = "AISentinel：AI 操作已被用户暂停，请等用户恢复后再继续。"
+        message = (
+            "AISentinel：AI 操作已被用户暂停，请等用户恢复后再继续。"
+            "用户可按全局热键、点右下角托盘「恢复 AI」或执行 aisentinel resume。"
+        )
     else:
-        message = "AISentinel：AI 操作已被锁定，需用户执行 aisentinel unlock 解锁。"
+        message = (
+            "AISentinel：AI 操作已被锁定，需用户执行 aisentinel unlock 解锁"
+            "（或右键托盘选「解锁 AI」）。"
+        )
     return HookResult(
         exit_code=2,
         stderr=message,

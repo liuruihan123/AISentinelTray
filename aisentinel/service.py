@@ -90,6 +90,37 @@ def listener_argv(extra: list[str] | None = None) -> list[str]:
     return [program, "-m", "aisentinel", "run", *tail]
 
 
+def tray_argv() -> list[str] | None:
+    """构造托盘程序命令：右下角图标 + 自动拉起监听。
+
+    冻结版（Windows）从任一 exe 推断同目录的 ``AISentinelTray.exe``；找不到
+    时退回当前 exe（它自身可能是托盘版）。源码环境用 ``pythonw -m aisentinel
+    tray``，避免弹出控制台黑框。非 Windows 冻结版没有独立托盘 exe，返回 None。
+    """
+    if getattr(sys, "frozen", False):
+        if sys.platform != "win32":
+            return None
+        exe = Path(sys.executable)
+        tray = exe.with_name(f"AISentinelTray{exe.suffix}")
+        return [str(tray if tray.exists() else exe)]
+    return [windowed_program(), "-m", "aisentinel", "tray"]
+
+
+def autostart_argv() -> list[str]:
+    """构造开机自启命令。
+
+    Windows 冻结版启动**托盘程序**：它既在右下角显示图标，又通过
+    ``_ensure_listener()`` 拉起后台监听，用户单击图标即可暂停/恢复。这样避免
+    了「自启后只有无窗口监听、看不到图标、暂停后找不到恢复入口」的问题。
+    其它平台沿用无窗口监听版（macOS 打包为 .app，launchd 启动 CLI 更稳）。
+    """
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        tray = tray_argv()
+        if tray:
+            return tray
+    return listener_argv()
+
+
 def settings_argv(*, logs_only: bool = False) -> list[str]:
     """构造设置窗口/日志窗口进程命令（托盘菜单调用）。"""
     program = windowed_program()
