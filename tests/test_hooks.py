@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -232,3 +234,115 @@ def test_cmd_hook_tolerates_bad_json(capsys: pytest.CaptureFixture[str]) -> None
         cli.sys.stdin = old_stdin
     assert rc == 0
     assert capsys.readouterr().out == ""
+
+
+def test_hook_install_registers_and_is_idempotent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    wb = tmp_path / ".workbuddy"
+    wb.mkdir()
+    settings = wb / "settings.json"
+    original = {
+        "theme": "dark",
+        "hooks": {
+            "PreToolUse": [
+                {
+                    "matcher": "Write",
+                    "hooks": [{"type": "command", "command": "echo hi"}],
+                }
+            ]
+        },
+    }
+    settings.write_text(
+        json.dumps(original, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    rc = cli.main(["hook", "install"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "WorkBuddy" in out and "已添加" in out
+
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    assert data["theme"] == "dark"
+    pre = data["hooks"]["PreToolUse"]
+    assert len(pre) == 2
+    assert pre[0]["hooks"][0]["command"] == "echo hi"
+    command = pre[1]["hooks"][0]["command"]
+    assert "hook pre-tool" in command
+    backups = list(wb.glob("settings.json.aisentinel-*.bak"))
+    assert len(backups) == 1
+    assert json.loads(backups[0].read_text(encoding="utf-8")) == original
+
+    # 再次安装：不重复添加、不再产生新备份
+    rc = cli.main(["hook", "install"])
+    assert rc == 0
+    assert "已配置" in capsys.readouterr().out
+    data2 = json.loads(settings.read_text(encoding="utf-8"))
+    assert len(data2["hooks"]["PreToolUse"]) == 2
+    assert len(list(wb.glob("settings.json.aisentinel-*.bak"))) == 1
+
+
+def test_hook_install_updates_old_command_and_skips_bad_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    wb = tmp_path / ".workbuddy"
+    wb.mkdir()
+    wb.joinpath("settings.json").write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    "PreToolUse": [
+                        {
+                            "matcher": ".*",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": "/old/venv/bin/python -m aisentinel hook pre-tool",
+                                }
+                            ],
+                        }
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    cc = tmp_path / ".claude"
+    cc.mkdir()
+    cc.joinpath("settings.json").write_text("{broken", encoding="utf-8")
+
+    rc = cli.main(["hook", "install"])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "已更新" in out and "Claude Code" in out and "解析失败" in out
+    data = json.loads(wb.joinpath("settings.json").read_text(encoding="utf-8"))
+    pre = data["hooks"]["PreToolUse"]
+    assert len(pre) == 1
+    assert "/old/venv" not in pre[0]["hooks"][0]["command"]
+    assert cc.joinpath("settings.json").read_text(encoding="utf-8") == "{broken"
+
+
+def test_hook_install_requires_sibling_hook_when_frozen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    wb = tmp_path / ".workbuddy"
+    wb.mkdir()
+    settings = wb / "settings.json"
+    settings.write_text('{"hooks": {}}', encoding="utf-8")
+    exe = tmp_path / "bin" / "AISentinel"
+    exe.parent.mkdir()
+    exe.write_text("", encoding="utf-8")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(exe))
+
+    rc = cli.main(["hook", "install"])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "AISentinelHook" in out
+    assert settings.read_text(encoding="utf-8") == '{"hooks": {}}'

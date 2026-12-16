@@ -563,6 +563,19 @@ def _read_hook_stdin() -> bytes:
 def cmd_hook(args: argparse.Namespace) -> int:
     """Hook 入口：处理 PreToolUse，拦截返回退出码 2，放行返回 0。"""
     event = getattr(args, "hook_event", "pre-tool") or "pre-tool"
+    if event == "install":
+        from .hooks import install_client_hooks
+
+        rc, lines = install_client_hooks()
+        for line in lines:
+            print(line)
+        if not lines:
+            print(
+                "未发现 WorkBuddy / Claude Code / CodeBuddy 的用户设置，无需注册 Hook。"
+            )
+        elif rc == 0:
+            print("Hook 已注册；重启客户端或开始新任务后生效。")
+        return rc
     if event != "pre-tool":
         return 0
     try:
@@ -757,8 +770,8 @@ def build_parser() -> argparse.ArgumentParser:
         "hook_event",
         nargs="?",
         default="pre-tool",
-        choices=("pre-tool",),
-        help="Hook 事件（默认 pre-tool，从 stdin 读 JSON）",
+        choices=("pre-tool", "install"),
+        help="Hook 事件：pre-tool 处理回调；install 把 Hook 注册进本机客户端设置",
     )
     hk.set_defaults(func=cmd_hook)
 

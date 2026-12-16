@@ -1,0 +1,145 @@
+name: Build macOS packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Python 3.13 (python.org, includes Tk)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/python.pkg \
+            https://www.python.org/ftp/python/3.13.1/python-3.13.1-macos11.pkg
+          sudo installer -pkg /tmp/python.pkg -target /
+          PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13
+          "$PY" --version
+          "$PY" -c "import platform, tkinter; print('arch:', platform.machine(), '| Tk:', tkinter.TkVersion)"
+
+      - name: Install project and build dependencies
+        run: |
+          set -euo pipefail
+          PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13
+          "$PY" -m pip install --upgrade pip
+          "$PY" -m pip install -e '.[build,dev]'
+
+      - name: Run test suite on macOS
+        run: |
+          set -euo pipefail
+          PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13
+          "$PY" -m pytest -o addopts="" -q
+
+      - name: Build binaries with PyInstaller
+        run: |
+          set -euo pipefail
+          PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13
+          "$PY" -m PyInstaller --noconfirm --clean packaging/aisentinel_macos.spec
+          "$PY" -m PyInstaller --noconfirm --clean packaging/aisentinel_hook.spec
+          ls -la dist
+
+      - name: Smoke test built binaries
+        run: |
+          set -euo pipefail
+          export AISENTINEL_HOME="$(mktemp -d)"
+          test "$(./dist/AISentinel -V)" = "aisentinel 0.7.0"
+          ./dist/AISentinel agents >/dev/null
+          test "$(./dist/AISentinel.app/Contents/MacOS/AISentinelTray -V)" = "aisentinel 0.7.0"
+
+          echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git status"}}' | ./dist/AISentinelHook
+          set +e
+          echo '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/Users/x/.ssh/id_rsa"}}' | ./dist/AISentinelHook
+          rc=$?
+          set -e
+          test "$rc" -eq 2
+
+          # hook install 在冻结版里应找到同目录的 AISentinelHook 并写入客户端设置
+          FAKE_HOME="$(mktemp -d)"
+          mkdir -p "$FAKE_HOME/.workbuddy"
+          echo '{"theme": "dark"}' > "$FAKE_HOME/.workbuddy/settings.json"
+          HOME="$FAKE_HOME" USERPROFILE="$FAKE_HOME" ./dist/AISentinel hook install | grep -q "已添加"
+          grep -q "AISentinelHook" "$FAKE_HOME/.workbuddy/settings.json"
+          grep -q '"theme": "dark"' "$FAKE_HOME/.workbuddy/settings.json"
+          echo "smoke tests OK"
+
+      - name: Package zip
+        run: |
+          set -euo pipefail
+          VERSION=$(./dist/AISentinel -V | awk '{print $2}')
+          NAME="AISentinel-${VERSION}-macos-${{ matrix.arch }}"
+          OUT="release/$NAME"
+          mkdir -p "$OUT/bin"
+          cp -R "dist/AISentinel.app" "$OUT/"
+          cp dist/AISentinel dist/AISentinelHook "$OUT/bin/"
+          cp scripts/macos/BINARY-README.txt "$OUT/使用说明.txt"
+          cp scripts/macos/install_and_launch.command "$OUT/安装并启动.command"
+          chmod +x "$OUT/安装并启动.command" "$OUT/bin/AISentinel" "$OUT/bin/AISentinelHook"
+          test -x "$OUT/AISentinel.app/Contents/MacOS/AISentinelTray"
+
+          (cd release && zip -qry "$NAME.zip" "$NAME")
+          # 校验解压后仍保留可执行权限
+          CHECK="$(mktemp -d)"
+          unzip -q "release/$NAME.zip" -d "$CHECK"
+          test -x "$CHECK/$NAME/AISentinel.app/Contents/MacOS/AISentinelTray"
+          test -x "$CHECK/$NAME/bin/AISentinel"
+          test -x "$CHECK/$NAME/安装并启动.command"
+          rm -rf "$CHECK"
+          shasum -a 256 "release/$NAME.zip" | awk '{print $1 "  " $2}' > "release/$NAME.zip.sha256"
+          ls -la release
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            release/*.zip
+            release/*.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish macOS assets to GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packaged zips
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload assets to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ls -la artifacts
+          VERSION=$(ls artifacts/AISentinel-*-macos-*.zip | head -1 | sed -E 's#.*AISentinel-([0-9.]+)-macos-.*#\1#')
+          TAG="v$VERSION"
+          echo "version=$VERSION tag=$TAG"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "AISentinel $VERSION" \
+              --notes "AISentinel $VERSION macOS 二进制包（由 GitHub Actions 在 macOS 构建）" \
+              --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" artifacts/*.zip artifacts/*.sha256 --repo "$GITHUB_REPOSITORY" --clobber

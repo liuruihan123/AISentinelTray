@@ -22,7 +22,7 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 | 清晰活动日志 | 一条动作一行中文时间线：时间 / 状态 / 动作类型 / 详情 / 原因；`aisentinel log` 或设置窗口“查看活动记录”可读 |
 | 文件保护 + 规则引擎 | 设置窗口「文件保护」卡片可视化维护受保护路径（按平台内置系统目录、用户目录删除、`~/.ssh`）：每条可选操作范围（全部/删除/写入/读取）与处理方式（暂停 AI / 拦截 / 锁定 AI / 仅警告）；另有 3 条内置默认规则（删根目录、改系统关键目录、删用户目录）、7 个安全保护项（见上）与自定义 JSON 正则规则 |
 | L1 强制挂起 + AI 代理自动冻结 | 配置 `target_processes`，或在设置窗口 / `aisentinel config set watch_agents true` 打开自动冻结：暂停/锁定冻结检测到的 AI 代理进程（Windows `NtSuspendProcess` / macOS·Linux `SIGSTOP`），恢复时解冻；暂停期间每 2 秒补冻新启动的代理；永不冻结本工具自身与承载它的祖先进程（终端 / IDE / WorkBuddy） |
-| 可分发 exe | PyInstaller 产出控制台版 `AISentinel.exe`、无窗口版 `AISentinelw.exe`、托盘版 `AISentinelTray.exe`，以及轻量 Hook 版 `AISentinelHook.exe`（约 9MB，无 tkinter/托盘依赖） |
+| 可分发程序 | Windows：PyInstaller 产出控制台版 `AISentinel.exe`、无窗口版 `AISentinelw.exe`、托盘版 `AISentinelTray.exe`，以及轻量 Hook 版 `AISentinelHook.exe`（约 9MB，无 tkinter/托盘依赖）。macOS：GitHub Actions 在 macOS runner 上构建 `AISentinel-<版本>-macos-arm64.zip` / `macos-x86_64.zip`（含 `AISentinel.app`、`bin/AISentinel`、`bin/AISentinelHook`、`安装并启动.command`）并挂到 Release |
 | 自检 | `doctor` 环境检查 + `selfcheck` 五链路自动验证（拦截/活动/日志/通知/热键） |
 
 ## 快速开始
@@ -77,9 +77,11 @@ aisentinel log                  # 查看清晰活动日志
 > 也可以不安装，直接在项目目录用 `python -m aisentinel ...`。
 > 精简版 Python 可能不带 tkinter（`aisentinel doctor` 会提示）；此时用 `aisentinel config show/set` 管理配置，或改用带 tkinter 的官方 Python。
 
-### 方式三：macOS（源码运行）
+### 方式三：macOS（二进制包或源码运行）
 
-macOS 暂未提供打包好的 `.app` / 可执行文件（PyInstaller 不能跨平台构建），直接运行源码即可，完整步骤与权限说明见 [docs/MACOS.md](docs/MACOS.md)：
+**直接下载二进制包（推荐，无需 Python）**：到 [Releases](https://github.com/liuruihan123/AISentinelTray/releases) 下载 `AISentinel-0.7.0-macos-arm64.zip`（Apple Silicon）或 `AISentinel-0.7.0-macos-x86_64.zip`（Intel）；解压后**右键 → 打开** `安装并启动.command`（若被 Gatekeeper 拦下：`xattr -dr com.apple.quarantine <解压目录>` 后再运行）。脚本会注册 WorkBuddy / Claude Code Hook、跑自检并打开 `AISentinel.app`；首次需要在 系统设置 → 隐私与安全性 → 辅助功能 勾选 **AISentinel**。详细说明与排查看 [docs/MACOS.md](docs/MACOS.md)。
+
+也可以继续用源码 + 虚拟环境运行：
 
 ```bash
 bash scripts/macos/install.sh              # 检查 python3 + tkinter，创建 .venv 并安装依赖
@@ -463,12 +465,16 @@ packaging/
 ├── entry.py             # PyInstaller 入口（AISentinelTray.exe 无参数默认进 tray）
 ├── hook_entry.py        # AISentinelHook.exe 入口（等价 aisentinel hook pre-tool）
 ├── aisentinel.spec      # 一次构建 AISentinel.exe + AISentinelw.exe + AISentinelTray.exe
-└── aisentinel_hook.spec # 轻量构建 AISentinelHook.exe（排除 tkinter/PIL/pystray/pynput）
+├── aisentinel_hook.spec # 轻量构建 AISentinelHook.exe（排除 tkinter/PIL/pystray/pynput）
+└── aisentinel_macos.spec # macOS：AISentinel CLI + AISentinel.app 托盘（GitHub Actions 构建）
 docs/SIGNING.md          # Windows / macOS 代码签名与开源签名申请指南
 docs/MACOS.md            # macOS 源码运行、权限授权、验证清单与故障排查
 scripts/sign_windows.ps1 # 本地/CI 签名、校验并输出 SHA-256
 scripts/macos/install.sh # macOS 一键安装（检查 tkinter、创建 .venv、装依赖）
-AISentinel.command       # macOS 访达双击启动托盘（首次自动安装）
+scripts/macos/install_and_launch.command # macOS 二进制包首次启动：注册 Hook、自检、打开 AISentinel.app
+scripts/macos/BINARY-README.txt # macOS 二进制包内使用说明
+.github/workflows/build-macos.yml # GitHub Actions：在 macOS 构建、测试并上传 macOS 二进制 zip
+AISentinel.command       # macOS 免费源码版：访达双击启动托盘（首次自动安装）
 examples/demo_agent.py   # 演示代理
 tests/                   # pytest：state/events/activity/rules/policy/guard/hooks/agents/controller/service/process/tray/config/ui/cli/hotkey/theme/toast/macos_support
 LICENSE                  # MIT
@@ -493,7 +499,7 @@ python -m PyInstaller --noconfirm --clean packaging/aisentinel_hook.spec
   冻结后的 `AISentinelTray.exe` 双击：自动拉起 `AISentinelw.exe run` 监听、第二实例被单实例拦截、真实热键暂停/恢复生效、结束托盘后监听仍存活、`stop` 正常；
   冻结后的 `AISentinelw.exe settings` / `settings --logs` 能正常创建并优雅关闭窗口（退出码 0）。
 - 开源加固构建后，用 `scripts/sign_windows.ps1` 对四个 exe 签名；详见 [docs/SIGNING.md](docs/SIGNING.md)。
-- macOS 上可在 Mac 机器执行同一 spec（PyInstaller 不能跨平台构建）；macOS 的托盘/设置窗需在真机验证，首次运行要在辅助功能里授权。
+- macOS 二进制包由 `.github/workflows/build-macos.yml` 在 `macos-15`（arm64）与 `macos-15-intel`（x86_64）runner 上构建：同一套源码 + Python 3.13（python.org 含 Tk）→ PyInstaller 生成 `AISentinel` 与 `AISentinel.app`（`packaging/aisentinel_macos.spec`）→ 在 macOS 上跑完整 pytest 与 Hook/CLI 冒烟测试 → 打包 zip 并上传到当前版本的 GitHub Release。非签名/公证包首次需右键打开或清隔离属性，见 [docs/MACOS.md](docs/MACOS.md)。
 
 ## 与真实 AI 代理集成
 
@@ -533,7 +539,8 @@ for step in plan:
 | `aisentinel log [-n 20] [--only all\|activity\|events]` | 清晰活动记录 + 系统事件 |
 | `aisentinel rules list / test ACTION [DETAIL] / init [--force]` | 规则查看 / 测试（走完整 4 层判定）/ 初始化 |
 | `aisentinel policy show [--json]` / `policy set ID EFFECT` / `policy reset` | 查看 / 修改 / 恢复默认 AI 权限与敏感信息保护策略 |
-| `aisentinel hook [pre-tool]` | Hook 桥接：从 stdin 读 PreToolUse JSON，退出码 0 放行 / 2 拦截（WorkBuddy / Claude Code / CodeBuddy 配置用） |
+| `aisentinel hook pre-tool` | Hook 桥接：从 stdin 读 PreToolUse JSON，退出码 0 放行 / 2 拦截（WorkBuddy / Claude Code / CodeBuddy 配置用） |
+| `aisentinel hook install` | 自动把当前 Hook 命令写进本机已有的 `~/.workbuddy` / `~/.claude` / `~/.codebuddy` 用户设置（保留其它键与已有 Hook、先备份 `.bak`） |
 | `aisentinel agents [--json]` | 列出检测到的 AI 代理进程（WorkBuddy / OpenAI ChatGPT·Skydive / Claude / Cursor…）与自动冻结状态 |
 | `aisentinel autostart install\|uninstall\|status` | 开机自启管理 |
 | `aisentinel doctor` | 环境、权限、通知通道、托盘依赖、tkinter、监听状态、规则数、权限与保护项启用数量、L1 配置、检测到的 AI 代理进程检查 |

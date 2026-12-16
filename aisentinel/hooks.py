@@ -18,9 +18,16 @@ detail（如 ``Bash`` + ``command`` → ``shell.exec`` + 命令文本，``Read``
 from __future__ import annotations
 
 import json
+import os
 import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .activity import record as record_activity
@@ -412,3 +419,134 @@ def evaluate_pre_tool(
         effect=snap.state,
         reason=snap.reason,
     )
+
+
+# ---------------------------------------------------------------------------
+# 客户端 Hook 自动注册（aisentinel hook install）
+# ---------------------------------------------------------------------------
+_CLIENT_CONFIGS = (
+    ("WorkBuddy", ".workbuddy", "settings.json"),
+    ("Claude Code", ".claude", "settings.json"),
+    ("CodeBuddy", ".codebuddy", "settings.json"),
+)
+
+
+class HookInstallError(RuntimeError):
+    """无法定位可用的 Hook 可执行文件。"""
+
+
+def hook_command() -> str:
+    """返回写入客户端设置文件的 PreToolUse 命令。
+
+    * 冻结版（打包后的 ``AISentinel.exe`` / macOS 包）指向同目录的
+      ``AISentinelHook( .exe )``，快且不依赖 Python；
+    * 源码运行则使用当前解释器的 ``-m aisentinel hook pre-tool``。
+
+    Raises:
+        HookInstallError: 冻结版旁边缺少 Hook 可执行文件。
+    """
+    if getattr(sys, "frozen", False):
+        exe = Path(sys.executable)
+        suffix = ".exe" if os.name == "nt" else ""
+        candidate = exe.with_name(f"AISentinelHook{suffix}")
+        if not candidate.exists():
+            raise HookInstallError(
+                f"未找到 {candidate}（应与 {exe.name} 位于同一目录）；请使用完整发行包"
+            )
+        args = [str(candidate)]
+    else:
+        args = [sys.executable, "-m", "aisentinel", "hook", "pre-tool"]
+    if os.name == "nt":
+        return subprocess.list2cmdline(args)
+    return shlex.join(args)
+
+
+def _entry_is_aisentinel(item: object) -> bool:
+    """判断 PreToolUse 列表项是否已经引用了 AISentinel Hook。"""
+    if not isinstance(item, dict):
+        return False
+    hooks = item.get("hooks")
+    if not isinstance(hooks, list):
+        return False
+    for hook in hooks:
+        if not isinstance(hook, dict):
+            continue
+        command = hook.get("command")
+        if not isinstance(command, str):
+            continue
+        low = command.lower()
+        if "aisentinelhook" in low or ("aisentinel" in low and "hook pre-tool" in low):
+            return True
+    return False
+
+
+def install_client_hooks() -> tuple[int, list[str]]:
+    """把 AISentinel Hook 注册进本机已存在用户设置文件的 AI 客户端。
+
+    只改动 ``hooks.PreToolUse``：保留其它键与用户已有 Hook，旧 AISentinel 项会被
+    替换为当前命令，写入前在旁侧生成 ``*.aisentinel-时间.bak`` 备份。
+
+    Returns:
+        ``(退出码, 提示行列表)``；没有发现客户端配置文件时提示行可能为空。
+    """
+    try:
+        command = hook_command()
+    except HookInstallError as exc:
+        return 1, [f"[失败] {exc}"]
+
+    entry = {
+        "matcher": ".*",
+        "hooks": [{"type": "command", "command": command, "timeout": 10}],
+    }
+    lines: list[str] = []
+    failed = False
+    for label, folder, filename in _CLIENT_CONFIGS:
+        settings = Path.home() / folder / filename
+        if not settings.is_file():
+            continue
+        try:
+            data = json.loads(settings.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            lines.append(f"[跳过] {label}：{settings} 解析失败（{exc}）")
+            failed = True
+            continue
+        if not isinstance(data, dict):
+            lines.append(f"[跳过] {label}：{settings} 不是 JSON 对象")
+            failed = True
+            continue
+        hooks = data.get("hooks")
+        if not isinstance(hooks, dict):
+            hooks = {}
+            data["hooks"] = hooks
+        pre = hooks.get("PreToolUse")
+        if not isinstance(pre, list):
+            pre = []
+            hooks["PreToolUse"] = pre
+        kept = [item for item in pre if not _entry_is_aisentinel(item)]
+        updated = [*kept, entry]
+        if pre == updated:
+            lines.append(f"[已配置] {label}：{settings}")
+            continue
+        hooks["PreToolUse"] = updated
+
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        backup = settings.with_name(f"{filename}.aisentinel-{stamp}.bak")
+        seq = 1
+        while backup.exists():
+            backup = settings.with_name(f"{filename}.aisentinel-{stamp}-{seq}.bak")
+            seq += 1
+        try:
+            shutil.copy2(settings, backup)
+            tmp = settings.with_name(f"{filename}.tmp-aisentinel")
+            tmp.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            os.replace(tmp, settings)
+        except OSError as exc:
+            lines.append(f"[失败] {label}：写入 {settings} 失败（{exc}）")
+            failed = True
+            continue
+        action = "已更新" if len(kept) != len(pre) else "已添加"
+        lines.append(f"[{action}] {label}：{settings}（备份：{backup.name}）")
+    return (1 if failed else 0), lines

@@ -1,8 +1,34 @@
 # 在 macOS 上运行与测试 AISentinel
 
-macOS 与 Windows 共用同一套代码。Windows 提供打包好的 `.exe`，macOS 目前以**源码 + 虚拟环境**方式运行（PyInstaller 不能跨平台构建，`.app`/签名留待后续）。
+macOS 与 Windows 共用同一套代码。Windows 提供打包好的 `.exe`；macOS 在 GitHub Releases 提供**打包好的二进制 zip**（由 GitHub Actions 在 macOS runner 上构建与冒烟测试），也可以继续用**源码 + 虚拟环境**方式运行。
 
-## 1. 环境要求
+## 0. 直接下载二进制包（推荐，无需安装 Python）
+
+到 GitHub Release（`v0.7.0`）下载对应架构的包：
+
+- Apple Silicon（M1/M2/M3/M4）：`AISentinel-0.7.0-macos-arm64.zip`
+- Intel：`AISentinel-0.7.0-macos-x86_64.zip`
+- 同名 `.zip.sha256` 为校验值（`shasum -a 256 -c 文件名.zip.sha256` 可核对）
+
+解压后目录包含：`AISentinel.app`（托盘）、`bin/AISentinel`（CLI）、`bin/AISentinelHook`（Hook）、`安装并启动.command`、`使用说明.txt`。
+
+**首次使用步骤**（先把整个文件夹拖到「应用程序」或其它固定位置，再执行）：
+
+1. 在访达里**右键** `安装并启动.command` → **打开**（未签名的开源程序首次需要右键打开）。
+   若仍被拦截，在终端执行：
+   ```bash
+   cd ~/Downloads/AISentinel-0.7.0-macos-arm64   # 改成实际解压路径
+   xattr -dr com.apple.quarantine .
+   bash "安装并启动.command"
+   ```
+2. 脚本会自动执行 `bin/AISentinel hook install`（把 Hook 写进本机已有的 WorkBuddy / Claude Code / CodeBuddy 设置，先备份原文件）、运行 `doctor` 自检、打开 `AISentinel.app`。
+3. 到 **系统设置 → 隐私与安全性 → 辅助功能** 勾选 **AISentinel**（全局热键需要）；授权后右键菜单栏图标「退出托盘」，重新双击 `AISentinel.app`。
+4. 移动文件夹后需要重跑一次 `安装并启动.command` 或 `./bin/AISentinel hook install`，更新 Hook 里的绝对路径。
+
+> 本包为 ad-hoc 签名（PyInstaller 默认）且未做 Apple Developer ID 签名/公证，因此 Gatekeeper 首次会拦截，按上面右键打开或 `xattr` 即可。若之后有证书，可按 [SIGNING.md](SIGNING.md) 签名并公证。
+> 二进制包由 `.github/workflows/build-macos.yml` 在 `macos-15` / `macos-15-intel` runner 上构建并跑完整测试与快速验证，可在仓库 Actions 页查看日志。
+
+## 1. 源码运行：环境要求
 
 - macOS 12 及以上（Intel / Apple Silicon 均可）
 - Python 3.9–3.13，**必须带 tkinter**：
@@ -88,7 +114,7 @@ AISENTINEL_PYTHON=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3
 4. 在设置窗口「文件保护」页添加一条保护路径（如 `~/Documents`，处理选「暂停 AI」）→ 保存并应用 → 用 `aisentinel rules test file.write "写入 ~/Documents/a.txt"` 验证命中。
 5. 在设置窗口「权限与拦截」页试试：把「执行终端命令」点成「暂停 AI」，把「个人文档与相册」（已命中自己的目录时）切处理方式 → 保存并应用；用 `aisentinel policy show` 与 `aisentinel rules test shell.exec "git status"` 确认 `[pause] 权限：执行终端命令`；测完点「恢复默认」再保存。
 6. `aisentinel start` / `stop`，`aisentinel autostart install` / `status` / `uninstall`；`autostart install` 会写 `~/Library/LaunchAgents/com.aisentinel.listener.plist`（`RunAtLoad` + `LimitLoadToSessionType=Aqua`，不设 `KeepAlive`，所以 `stop` 可以真正停掉）。
-7. **Hook 桥接（WorkBuddy / Claude Code）**：在 `~/.workbuddy/settings.json` 或 `~/.claude/settings.json` 的 `hooks.PreToolUse` 里加入 `{"type":"command","command":"/你的路径/.venv/bin/python -m aisentinel hook pre-tool","timeout":10}`（`matcher` 用 `.*`，保留原文件其它键；详见 README 对应章节）。改完开新任务/重启客户端，再让 AI 读 `~/.ssh/id_rsa` 应看到「AISentinel 已拦截」；也可直接自测：
+7. **Hook 桥接（WorkBuddy / Claude Code）**：可自动注册：`.venv/bin/python -m aisentinel hook install`（把 `-m aisentinel hook pre-tool` 写进本机已有的 `~/.workbuddy/settings.json` / `~/.claude/settings.json`，修改前自动备份并保留其它设置；二进制包则写入同目录 `AISentinelHook` 的绝对路径）。也可手动在 `hooks.PreToolUse` 里加入 `{"type":"command","command":"/你的路径/.venv/bin/python -m aisentinel hook pre-tool","timeout":10}`（`matcher` 用 `.*`）。改完开新任务/重启客户端，再让 AI 读 `~/.ssh/id_rsa` 应看到「AISentinel 已拦截」；也可直接自测：
    `echo '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/Users/me/.ssh/id_rsa"}}' | .venv/bin/python -m aisentinel hook pre-tool; echo $?`（预期输出拦截原因，退出码 2）。
 8. **OpenAI Skydive / ChatGPT 桌面端**：这类桌面代理没有公开 Hook 接口，只能进程级：`aisentinel config set watch_agents true` 后暂停/锁定会冻结 ChatGPT（含 Skydive）进程、恢复/解锁解冻；先用 `aisentinel agents` 确认识别到 `ChatGPT` / `Skydive` 进程。整应用冻结期间界面无响应属于预期，恢复后继续；该流程在 macOS 尚未真机验证。
 
@@ -117,12 +143,14 @@ AISENTINEL_PYTHON=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3
 | 看不到托盘图标 | 确认 `aisentinel tray` 的终端没有报错（`AISentinel 托盘运行失败：...`）；缺少 pyobjc 时执行 `.venv/bin/python -m pip install pystray pillow` 重新拉依赖。 |
 | 设置窗口提示缺 tkinter | 使用了不带 Tk 的 Python（常见于 Homebrew）：装 `python-tk@<版本>` 或改用 python.org 官方 Python，删除 `.venv` 后重跑 `install.sh`。 |
 | 收不到通知 | 系统设置 → 通知 中允许对应应用；或先用 `aisentinel selfcheck` 看通知链路是否通过。 |
-| `AISentinel.command` 双击没反应/提示无法打开 | 右键 → 打开；或执行 `xattr -dr com.apple.quarantine <解压目录>`；也可直接在终端 `bash scripts/macos/install.sh` 再启动。 |
+| `AISentinel.command` / `安装并启动.command` 双击没反应或提示“无法打开/来自身份不明的开发者” | 右键 → 打开；或执行 `xattr -dr com.apple.quarantine <解压目录>`；也可直接在终端 `bash scripts/macos/install.sh`（二进制包为 `bash "安装并启动.command"`）。 |
+| 二进制包提示“无法执行/不支持此架构” | 下载了错误架构：Apple Silicon 用 `macos-arm64`，Intel 用 `macos-x86_64`。 |
+| 辅助功能列表里找不到 AISentinel | 先启动 `AISentinel.app` 并按一次 `Ctrl+Shift+P` 触发授权提示；或点列表下方 `+` 手动添加 `/Applications/AISentinel.app`（实际放置位置）。授权后退出托盘再重新打开。 |
 | 开机自启后热键不生效 | 见第 3 节：LaunchAgent 拉起的进程需要单独授权 Python；排查完可先 `aisentinel autostart uninstall`，用终端运行托盘确认功能正常后再启用自启。 |
 
 ## 8. 尚未在 macOS 真机验证的部分
 
-本仓库的 Windows 环境已通过全部自动测试与冻结版端到端验证；macOS 路径已完成代码审查与针对性修复（辅助功能权限检测与报错、滚轮、LaunchAgent、pystray 主循环、窗口置前），但仍需在真机跑一遍上面第 4 节流程确认：
+本仓库的 Windows 环境已通过全部自动测试与冻结版端到端验证；macOS 二进制包由 GitHub Actions 在 macOS 15（arm64 / x86_64）runner 上构建并运行完整 pytest 与 CLI/Hook 冒烟测试，但桌面 UI 的观感与需要人工授权的交互仍需你在真机按上面第 0/4 节确认：
 
 - pystray「原生菜单」的显示与动态更新（状态变化后菜单项文案/可用性刷新）；
 - Tk 自绘界面在 macOS 上的字体（PingFang SC）、间距与深色模式观感；
