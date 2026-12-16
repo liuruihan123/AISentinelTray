@@ -4,10 +4,10 @@ macOS 与 Windows 共用同一套代码。Windows 提供打包好的 `.exe`；ma
 
 ## 0. 直接下载二进制包（推荐，无需安装 Python）
 
-到 GitHub Release（`v0.7.0`）下载对应架构的包：
+到 GitHub Release（`v0.7.1`）下载对应架构的包：
 
-- Apple Silicon（M1/M2/M3/M4）：`AISentinel-0.7.0-macos-arm64.zip`
-- Intel：`AISentinel-0.7.0-macos-x86_64.zip`
+- Apple Silicon（M1/M2/M3/M4）：`AISentinel-0.7.1-macos-arm64.zip`
+- Intel：`AISentinel-0.7.1-macos-x86_64.zip`
 - 同名 `.zip.sha256` 为校验值（`shasum -a 256 -c 文件名.zip.sha256` 可核对）
 
 解压后目录包含：`AISentinel.app`（托盘）、`bin/AISentinel`（CLI）、`bin/AISentinelHook`（Hook）、`安装并启动.command`、`使用说明.txt`。
@@ -17,7 +17,7 @@ macOS 与 Windows 共用同一套代码。Windows 提供打包好的 `.exe`；ma
 1. 在访达里**右键** `安装并启动.command` → **打开**（未签名的开源程序首次需要右键打开）。
    若仍被拦截，在终端执行：
    ```bash
-   cd ~/Downloads/AISentinel-0.7.0-macos-arm64   # 改成实际解压路径
+   cd ~/Downloads/AISentinel-0.7.1-macos-arm64   # 改成实际解压路径
    xattr -dr com.apple.quarantine .
    bash "安装并启动.command"
    ```
@@ -114,7 +114,7 @@ AISENTINEL_PYTHON=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3
 4. 在设置窗口「文件保护」页添加一条保护路径（如 `~/Documents`，处理选「暂停 AI」）→ 保存并应用 → 用 `aisentinel rules test file.write "写入 ~/Documents/a.txt"` 验证命中。
 5. 在设置窗口「权限与拦截」页试试：把「执行终端命令」点成「暂停 AI」，把「个人文档与相册」（已命中自己的目录时）切处理方式 → 保存并应用；用 `aisentinel policy show` 与 `aisentinel rules test shell.exec "git status"` 确认 `[pause] 权限：执行终端命令`；测完点「恢复默认」再保存。
 6. `aisentinel start` / `stop`，`aisentinel autostart install` / `status` / `uninstall`；`autostart install` 会写 `~/Library/LaunchAgents/com.aisentinel.listener.plist`（`RunAtLoad` + `LimitLoadToSessionType=Aqua`，不设 `KeepAlive`，所以 `stop` 可以真正停掉）。
-7. **Hook 桥接（WorkBuddy / Claude Code）**：可自动注册：`.venv/bin/python -m aisentinel hook install`（把 `-m aisentinel hook pre-tool` 写进本机已有的 `~/.workbuddy/settings.json` / `~/.claude/settings.json`，修改前自动备份并保留其它设置；二进制包则写入同目录 `AISentinelHook` 的绝对路径）。也可手动在 `hooks.PreToolUse` 里加入 `{"type":"command","command":"/你的路径/.venv/bin/python -m aisentinel hook pre-tool","timeout":10}`（`matcher` 用 `.*`）。改完开新任务/重启客户端，再让 AI 读 `~/.ssh/id_rsa` 应看到「AISentinel 已拦截」；也可直接自测：
+7. **Hook 桥接（WorkBuddy / Claude Code）**：可自动注册：`.venv/bin/python -m aisentinel hook install`（把 `-m aisentinel hook pre-tool` 写进本机已有的 `~/.workbuddy/settings.json` / `~/.claude/settings.json`，修改前自动备份并保留其它设置；二进制包则写入同目录 `AISentinelHook` 的绝对路径）。也可手动在 `hooks.PreToolUse` 里加入 `{"type":"command","command":"/你的路径/.venv/bin/python -m aisentinel hook pre-tool","timeout":180}`（`matcher` 用 `.*`）。改完开新任务/重启客户端，再让 AI 读 `~/.ssh/id_rsa` 应看到「AISentinel 已拦截」；也可直接自测：
    `echo '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/Users/me/.ssh/id_rsa"}}' | .venv/bin/python -m aisentinel hook pre-tool; echo $?`（预期输出拦截原因，退出码 2）。
 8. **OpenAI Skydive / ChatGPT 桌面端**：这类桌面代理没有公开 Hook 接口，只能进程级：`aisentinel config set watch_agents true` 后暂停/锁定会冻结 ChatGPT（含 Skydive）进程、恢复/解锁解冻；先用 `aisentinel agents` 确认识别到 `ChatGPT` / `Skydive` 进程。整应用冻结期间界面无响应属于预期，恢复后继续；该流程在 macOS 尚未真机验证。
 

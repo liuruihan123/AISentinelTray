@@ -46,10 +46,11 @@ from .backends.filelock import exclusive_lock
 from .paths import policy_file, policy_lock_file
 
 # 处理方式（含 allow = 不拦截/放行）
-POLICY_EFFECTS: tuple[str, ...] = ("allow", "warn", "block", "pause", "lock")
+POLICY_EFFECTS: tuple[str, ...] = ("allow", "warn", "ask", "block", "pause", "lock")
 EFFECT_LABELS: dict[str, str] = {
     "allow": "允许",
     "warn": "仅警告",
+    "ask": "询问用户",
     "block": "拦截",
     "pause": "暂停 AI",
     "lock": "锁定 AI",
@@ -209,7 +210,7 @@ PRESETS: tuple[Protection, ...] = (
         desc="Chrome、Edge、Safari、Firefox 的密码、Cookie 与登录数据",
         actions=("*",),
         detail=_BROWSER_RE,
-        default="pause",
+        default="ask",
         message="AI 正尝试读取浏览器保存的密码、Cookie 或登录数据",
     ),
     Protection(
@@ -218,7 +219,7 @@ PRESETS: tuple[Protection, ...] = (
         desc="微信、QQ、Telegram、WhatsApp、Slack、Discord 与邮件数据",
         actions=("*",),
         detail=_CHAT_MAIL_RE,
-        default="pause",
+        default="ask",
         message="AI 正尝试读取聊天或邮件记录",
     ),
     Protection(
@@ -251,7 +252,7 @@ PRESETS: tuple[Protection, ...] = (
             "media.record*",
         ),
         detail=None,
-        default="pause",
+        default="ask",
         message="AI 正尝试使用摄像头、麦克风或录音",
     ),
     Protection(
@@ -260,7 +261,7 @@ PRESETS: tuple[Protection, ...] = (
         desc="格式化磁盘、关机/重启、改启动项、删除注册表等危险命令",
         actions=("shell.*", "system.*", "power.*", "registry.*", "disk.*"),
         detail=_DANGEROUS_SYSTEM_RE,
-        default="lock",
+        default="ask",
         message="AI 正尝试执行格式化磁盘、关机重启或修改系统启动设置",
     ),
 )

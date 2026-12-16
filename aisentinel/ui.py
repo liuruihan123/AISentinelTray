@@ -305,13 +305,15 @@ TABS: tuple[tuple[str, str], ...] = (
 # ---------------------------------------------------------------------------
 # 权限 / 保护项的一行（处理方式循环按钮）
 # ---------------------------------------------------------------------------
-_POLICY_CYCLE: tuple[str, ...] = ("allow", "warn", "block", "pause", "lock")
+_POLICY_CYCLE: tuple[str, ...] = ("allow", "warn", "ask", "block", "pause", "lock")
 
 
 def _effect_tone(palette: Palette, effect: str) -> tuple[str, str, str] | None:
     """处理方式对应的按钮语义配色；allow 返回 None（普通次按钮）。"""
     if effect == "warn":
         return (palette.accent_soft, palette.accent, palette.accent)
+    if effect == "ask":
+        return (palette.accent, palette.accent, palette.on_accent)
     if effect == "pause":
         return (palette.warn_soft, palette.warn, palette.warn)
     if effect == "block":
@@ -784,9 +786,10 @@ class SettingsWindow:
         tk.Label(
             content,
             text=(
-                "默认全部「允许」（不改变原有行为）。点右侧按钮切换："
-                "允许 → 仅警告 → 拦截 → 暂停 AI → 锁定 AI；"
-                "「暂停/锁定」会立刻让 AI 停下来，需要你恢复/解锁后才能继续。"
+                "默认保护项按风险预设（密钥拦截、钱包锁定，其它重要操作弹卡片问你）。"
+                "点右侧按钮切换：允许 → 仅警告 → 询问用户 → 拦截 → 暂停 AI → 锁定 AI；"
+                "「询问用户」= 拦截后弹确认卡片，你点「允许继续」则 AI 继续执行本次操作，"
+                "点「拦截」或超时则阻止；「暂停/锁定」会立刻让 AI 停下来，需要你恢复/解锁后才能继续。"
             ),
             bg=p.surface,
             fg=p.muted,
@@ -958,6 +961,7 @@ class SettingsWindow:
                 "范围：全部操作 = 任何动作详情里出现该路径（含 shell 命令）；"
                 "删除/写入/读取 = 只对相应的 file.* 动作生效。\n"
                 "处理：暂停 AI = 暂停并拦截本次动作（需手动恢复）；拦截 = 只拦截本次；"
+                "询问用户 = 弹确认卡片，点「允许继续」放行本次；"
                 "锁定 AI = 锁定并拦截（需解锁）；仅警告 = 放行但在日志中标记。\n"
                 "支持 ~ 与环境变量（如 $HOME、%USERPROFILE%）；"
                 "路径匹配不区分大小写与 / \\。"

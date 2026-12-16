@@ -106,7 +106,7 @@ DEFAULT_RULES: list[dict[str, Any]] = [
 # 说明：格式化磁盘/关机重启/改写启动项等危险命令、读取 SSH 私钥等敏感信息，
 # 已迁到 policy.py 的 PRESETS 保护项（可在设置窗口逐项开关与调整处理方式）。
 
-VALID_EFFECTS = {"warn", "block", "pause", "lock"}
+VALID_EFFECTS = {"warn", "ask", "block", "pause", "lock"}
 VALID_OPS = ("all", "delete", "write", "read")
 
 # 供设置界面展示的中文标签
@@ -192,7 +192,7 @@ class Decision:
 
     @property
     def allowed(self) -> bool:
-        """是否允许动作继续执行（warn 也放行）。"""
+        """是否允许动作继续执行（warn 放行；ask 需用户确认，这里视为未放行）。"""
         return self.effect in ("allow", "warn")
 
 

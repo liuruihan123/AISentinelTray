@@ -29,7 +29,7 @@ def test_default_rules_block_dangerous_shell() -> None:
 
 def test_default_rules_lock_disk_format() -> None:
     d = evaluate("shell.exec", "mkfs.ext4 /dev/sda1")
-    assert d.effect == "lock"
+    assert d.effect == "ask"  # 磁盘/关机/系统修改默认交给用户确认（询问用户）
 
 
 def test_default_rules_pause_system_dir_write() -> None:

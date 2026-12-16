@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -196,6 +197,8 @@ def test_hook_warns_personal_docs_but_allows() -> None:
 
 
 def test_hook_lock_effect_changes_state_and_blocks() -> None:
+    # 危险系统操作默认为「询问用户」，这里显式改为「锁定 AI」验证锁定链路
+    save_policy(presets={"dangerous_system": "lock"})
     result = _pre("Bash", {"command": "mkfs.ext4 /dev/sdb1"})
     assert result.exit_code == 2
     assert result.effect == "lock"
@@ -405,3 +408,226 @@ def test_hook_install_requires_sibling_hook_when_frozen(
     out = capsys.readouterr().out
     assert "AISentinelHook" in out
     assert settings.read_text(encoding="utf-8") == '{"hooks": {}}'
+
+
+def test_hook_command_uses_forward_slashes_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """WorkBuddy 用 Git Bash 执行 Hook，反斜杠路径会被 bash 吃掉导致 exit 127。"""
+    if os.name != "nt":
+        pytest.skip("仅 Windows 路径格式")
+    exe = tmp_path / "dist" / "AISentinel.exe"
+    exe.parent.mkdir()
+    hook = exe.with_name("AISentinelHook.exe")
+    hook.write_text("", encoding="utf-8")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(exe))
+    command = hooks.hook_command()
+    assert "\\" not in command
+    assert ":/" in command
+    assert command.endswith("AISentinelHook.exe")
+
+
+def test_hook_ask_approved_lets_action_continue(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save_policy(capabilities={"browser": "ask"})
+    calls: list[tuple[str, str, str, float]] = []
+
+    def fake_approval(action: str, detail: str, reason: str, timeout: float) -> bool:
+        calls.append((action, detail, reason, timeout))
+        return True
+
+    monkeypatch.setattr(hooks, "_request_approval", fake_approval)
+    result = _pre("mcp__browser__tab_goto", {"url": "https://example.org"})
+    assert result.exit_code == 0
+    assert result.effect == "ask"
+    assert result.action == "browser.navigate"
+    assert "允许继续" in result.stdout
+    assert calls and calls[0][0] == "browser.navigate"
+    assert calls[0][3] == 60.0  # 默认 approval_timeout
+    last = _activities()[-1]
+    assert last["status"] == "approved"
+    assert last["action"] == "browser.navigate"
+
+
+def test_hook_ask_denied_and_timeout_block_with_reason(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save_policy(capabilities={"browser": "ask"})
+    monkeypatch.setattr(hooks, "_request_approval", lambda *_a: False)
+    denied = _pre("mcp__browser__tab_goto", {"url": "https://example.org"})
+    assert denied.exit_code == 2
+    assert "用户点击了「拦截」" in denied.stderr
+    assert _activities()[-1]["status"] == "denied"
+
+    monkeypatch.setattr(hooks, "_request_approval", lambda *_a: None)
+    timeout = _pre("mcp__browser__tab_goto", {"url": "https://example.org"})
+    assert timeout.exit_code == 2
+    assert "超时" in timeout.stderr
+
+
+def test_hook_ask_is_skipped_when_paused(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save_policy(capabilities={"browser": "ask"})
+    write_state(State.PAUSED, "test")
+
+    def boom(*_args: object) -> bool:
+        raise AssertionError("暂停状态下不应弹确认卡片")
+
+    monkeypatch.setattr(hooks, "_request_approval", boom)
+    result = _pre("mcp__browser__tab_goto", {"url": "https://example.org"})
+    assert result.exit_code == 2
+    assert "暂停" in result.stderr
+
+
+def test_request_approval_polls_user_response(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aisentinel import toast
+    from aisentinel.paths import approval_response_file
+
+    seen: dict = {}
+
+    def fake_request(
+        title: str,
+        message: str,
+        *,
+        kind: str | None = None,
+        approval: dict | None = None,
+    ) -> bool:
+        seen.update(title=title, message=message, kind=kind, approval=approval)
+        response = approval_response_file(approval["id"])
+        response.parent.mkdir(parents=True, exist_ok=True)
+        response.write_text(json.dumps({"approved": True, "ts": 0}), encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(toast, "request", fake_request)
+    ok = hooks._request_approval(
+        "browser.navigate",
+        "tab_goto https://example.org",
+        "命中规则「权限：浏览器操作」",
+        2.0,
+    )
+    assert ok is True
+    assert seen["approval"]["id"] and seen["approval"]["timeout"] == 5
+    assert seen["kind"] == "paused"
+    assert "需要你确认" in seen["title"]
+    assert "https://example.org" in seen["message"]
+    assert not approval_response_file(seen["approval"]["id"]).exists()
+
+
+def test_block_notify_is_throttled(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[tuple[str, str]] = []
+    monkeypatch.delenv("AISENTINEL_NO_TOAST", raising=False)
+    monkeypatch.setattr(
+        hooks, "_send_block_notify", lambda title, body: sent.append((title, body))
+    )
+    hooks._notify_blocked("file.read", "命中规则「保护项：密钥与登录凭据」")
+    hooks._notify_blocked("file.read", "命中规则「保护项：密钥与登录凭据」")
+    assert len(sent) == 1
+    assert "已拦截" in sent[0][0]
+    assert "继续" in sent[0][1]
+    assert "读取文件" in sent[0][1]
+
+
+def test_request_approval_dedupes_repeated_hook(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aisentinel import toast
+    from aisentinel.paths import approval_response_file
+
+    calls: list[str] = []
+    answers = iter([True, False])
+
+    def fake_request(
+        title: str,
+        message: str,
+        *,
+        kind: str | None = None,
+        approval: dict | None = None,
+    ) -> bool:
+        calls.append(approval["id"])
+        response = approval_response_file(approval["id"])
+        response.parent.mkdir(parents=True, exist_ok=True)
+        response.write_text(
+            json.dumps({"approved": next(answers), "ts": 0}), encoding="utf-8"
+        )
+        return True
+
+    monkeypatch.setattr(toast, "request", fake_request)
+    args = (
+        "browser.navigate",
+        "tab_goto https://example.org",
+        "命中规则「权限：浏览器操作」",
+        2.0,
+    )
+    assert hooks._request_approval(*args) is True
+    # 同一操作的第二次 Hook（10 秒内）直接复用点击结果，不再弹卡片
+    assert hooks._request_approval(*args) is True
+    assert len(calls) == 1
+    # 不同操作（详情不同）需要重新询问，且拒绝结果同样被缓存
+    other = ("browser.navigate", "tab_goto https://example.com", args[2], 2.0)
+    assert hooks._request_approval(*other) is False
+    assert hooks._request_approval(*other) is False
+    assert len(calls) == 2
+
+
+def test_request_approval_cache_expires(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aisentinel import paths, toast
+    from aisentinel.paths import approval_response_file
+
+    calls: list[str] = []
+
+    def fake_request(
+        title: str,
+        message: str,
+        *,
+        kind: str | None = None,
+        approval: dict | None = None,
+    ) -> bool:
+        calls.append(approval["id"])
+        response = approval_response_file(approval["id"])
+        response.parent.mkdir(parents=True, exist_ok=True)
+        response.write_text(json.dumps({"approved": True, "ts": 0}), encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(toast, "request", fake_request)
+    args = ("browser.navigate", "tab_goto https://example.org", "命中规则", 2.0)
+    assert hooks._request_approval(*args) is True
+    cache = paths.home() / "runtime" / "approval-cache.json"
+    data = json.loads(cache.read_text(encoding="utf-8"))
+    data["ts"] = 0  # 让缓存过期
+    cache.write_text(json.dumps(data), encoding="utf-8")
+    assert hooks._request_approval(*args) is True
+    assert len(calls) == 2
+
+
+def test_request_approval_caches_timeout_for_duplicate_hook(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aisentinel import toast
+
+    calls: list[str] = []
+
+    def fake_request(
+        title: str,
+        message: str,
+        *,
+        kind: str | None = None,
+        approval: dict | None = None,
+    ) -> bool:
+        calls.append(approval["id"])
+        return True  # 卡片已投递，但用户始终没有点击
+
+    monkeypatch.setattr(toast, "request", fake_request)
+    args = ("browser.navigate", "tab_goto https://example.org", "命中规则", 1.0)
+    assert hooks._request_approval(*args) is None
+    # 超时后重复 Hook 立即判定失败，不再弹第二张卡片、不再等一轮超时
+    assert hooks._request_approval(*args) is None
+    assert len(calls) == 1

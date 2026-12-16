@@ -75,6 +75,7 @@ ACTION_LABELS: dict[str, str] = {
 STATUS_LABELS: dict[str, str] = {
     "allowed": "已执行",
     "warned": "已执行·警告",
+    "approved": "已执行·用户允许",
     "blocked": "已拦截·暂停",
     "locked": "已拦截·锁定",
     "denied": "已拦截·规则",

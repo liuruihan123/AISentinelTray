@@ -102,3 +102,14 @@ def toast_dir() -> Path:
 def toast_lock_file() -> Path:
     """通知宿主进程单实例锁路径。"""
     return home() / ".toast.lock"
+
+
+def approval_dir() -> Path:
+    """「询问用户」确认结果目录（用户点击后的响应文件）。"""
+    return home() / "runtime" / "approvals"
+
+
+def approval_response_file(approval_id: str) -> Path:
+    """某个确认请求的响应文件路径（id 只保留安全字符）。"""
+    safe = "".join(ch for ch in approval_id if ch.isalnum() or ch in "-_")
+    return approval_dir() / f"{safe or 'unknown'}.json"

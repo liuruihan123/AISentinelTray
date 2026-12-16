@@ -39,6 +39,8 @@ DEFAULTS: dict[str, Any] = {
     # 自动冻结：暂停/锁定时连带冻结识别到的 AI 代理进程
     # （WorkBuddy / OpenAI ChatGPT·Skydive / Claude / Cursor 等，见 agents.py）
     "watch_agents": False,
+    # 「询问用户(ask)」时等待用户在确认卡片上点击的秒数；超时按拦截处理
+    "approval_timeout": 60,
 }
 
 BOOL_KEYS = {"double_tap_lock", "record_actions", "rules_enabled", "watch_agents"}
@@ -58,6 +60,7 @@ LABELS: dict[str, str] = {
     "rules_enabled": "启用规则引擎",
     "target_processes": "L1 强制挂起目标进程",
     "watch_agents": "自动冻结 AI 代理进程",
+    "approval_timeout": "操作确认等待时间（秒）",
 }
 
 _CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
@@ -152,6 +155,12 @@ def validate_settings(updates: Mapping[str, Any]) -> dict[str, Any]:
                 raise ConfigError("log_retention_days 必须是整数")
             if not 1 <= value <= 3650:
                 raise ConfigError("log_retention_days 需在 1–3650 之间")
+            cleaned[key] = value
+        elif key == "approval_timeout":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ConfigError("approval_timeout 必须是整数（秒）")
+            if not 5 <= value <= 600:
+                raise ConfigError("approval_timeout 需在 5–600 秒之间")
             cleaned[key] = value
         elif key == "sound":
             if value is None:

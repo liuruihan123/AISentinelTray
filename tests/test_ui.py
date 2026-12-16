@@ -228,10 +228,11 @@ def test_settings_window_policy_editor_and_tabs(
         win._show_tab("no-such-tab")
         assert win.current_tab == "policy"
 
-        # 处理方式循环：允许 → 仅警告 → 拦截 → 暂停 AI → 锁定 AI → 允许
+        # 处理方式循环：允许 → 仅警告 → 询问用户 → 拦截 → 暂停 AI → 锁定 AI → 允许
         row = win.capability_rows["shell"]
         expected = [
             ("warn", "仅警告"),
+            ("ask", "询问用户"),
             ("block", "拦截"),
             ("pause", "暂停 AI"),
             ("lock", "锁定 AI"),
@@ -240,12 +241,14 @@ def test_settings_window_policy_editor_and_tabs(
         for effect, label in expected:
             row.btn.invoke()
             assert row.effect == effect and row.btn.cget("text") == label
-        for _ in range(3):
+        for _ in range(4):
             row.btn.invoke()
         assert row.effect == "pause"
 
-        # 保护项：个人文档 仅警告→拦截；钱包 锁定→允许
+        # 保护项：个人文档 仅警告→询问用户→拦截；钱包 锁定→允许
         doc = win.preset_rows["personal_docs"]
+        doc.btn.invoke()
+        assert doc.effect == "ask" and doc.btn.cget("text") == "询问用户"
         doc.btn.invoke()
         assert doc.effect == "block" and doc.btn.cget("text") == "拦截"
         wallet = win.preset_rows["wallet"]

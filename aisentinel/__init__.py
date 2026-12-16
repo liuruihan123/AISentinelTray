@@ -5,7 +5,7 @@
 属于工具自身实现。
 """
 
-__version__ = "0.7.0"
+__version__ = "0.7.1"
 
 from .guard import (
     LockedError,

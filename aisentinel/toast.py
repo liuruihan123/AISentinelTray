@@ -82,11 +82,22 @@ class Toast:
         kind: str,
         palette: Palette,
         duration: int = DEFAULT_DURATION,
+        approval: dict[str, Any] | None = None,
     ) -> None:
         self.root = root
         self.palette = palette
         self.kind = kind if kind in ("running", "paused", "locked", "info") else "info"
-        self._duration = max(800, int(duration))
+        self.approval: dict[str, Any] | None = None
+        if isinstance(approval, dict) and approval.get("id"):
+            self.approval = approval
+            try:
+                wait_ms = int(float(approval.get("timeout", 60)) * 1000)
+            except (TypeError, ValueError):
+                wait_ms = 60000
+            # 确认卡片不自动消失，只留安全兜底（后端超时会按拦截处理）
+            self._duration = max(5000, wait_ms + 2000)
+        else:
+            self._duration = max(800, int(duration))
         self._closed = False
         self._timers: set[str] = set()
         self._dismiss_timer: str | None = None
@@ -169,9 +180,59 @@ class Toast:
         )
         self._body.grid(row=2, column=1, columnspan=2, sticky="w", padx=(0, 10))
 
+        self._allow_btn: tk.Label | None = None
+        self._deny_btn: tk.Label | None = None
+        if self.approval is not None:
+            actions = tk.Frame(inner, bg=palette.surface)
+            actions.grid(row=3, column=1, columnspan=2, sticky="e", pady=(11, 0))
+            self._deny_btn = self._make_button(
+                actions, "拦截", primary=False, command=lambda: self._decide(False)
+            )
+            self._deny_btn.pack(side="left", padx=(0, 8))
+            self._allow_btn = self._make_button(
+                actions, "允许继续", primary=True, command=lambda: self._decide(True)
+            )
+            self._allow_btn.pack(side="left")
+
         top.bind("<ButtonRelease-1>", self._on_click)
         frame.bind("<Enter>", self._on_enter)
         frame.bind("<Leave>", self._on_leave)
+
+    # ---- 确认卡片按钮 -----------------------------------------------------
+    def _make_button(
+        self, master: tk.Misc, text: str, *, primary: bool, command: Any
+    ) -> tk.Label:
+        """确认卡片上的操作按钮（危险动作按钮用强调色）。"""
+        p = self.palette
+        bg = p.accent if primary else p.surface
+        hover = p.accent_hover if primary else p.surface_alt
+        fg = p.on_accent if primary else p.text
+        btn = tk.Label(
+            master,
+            text=text,
+            bg=bg,
+            fg=fg,
+            font=font(9, weight="bold"),
+            padx=13,
+            pady=5,
+            cursor="hand2",
+            highlightthickness=0 if primary else 1,
+            highlightbackground=p.border,
+        )
+        btn.bind("<Button-1>", lambda _e: command())
+        btn.bind("<Enter>", lambda _e: btn.configure(bg=hover))
+        btn.bind("<Leave>", lambda _e: btn.configure(bg=bg))
+        return btn
+
+    def _decide(self, approved: bool) -> None:
+        """用户点击「允许继续」或「拦截」：写回结果并关闭卡片。"""
+        if self._closed:
+            return
+        approval = self.approval or {}
+        approval_id = str(approval.get("id") or "")
+        if approval_id:
+            write_approval_response(approval_id, approved)
+        self.close()
 
     # ---- 基础 -------------------------------------------------------------
     def _load_icon(self) -> tk.PhotoImage:
@@ -243,17 +304,24 @@ class Toast:
         self._dismiss_timer = self._after(self._duration, self.dismiss)
 
     def _on_enter(self, _event: Any = None) -> None:
+        if self.approval is not None:
+            return  # 确认卡片必须等用户点击，悬停不暂停计时
         self._cancel(self._dismiss_timer)
         self._dismiss_timer = None
 
     def _on_leave(self, _event: Any = None) -> None:
-        if not self._closed:
+        if not self._closed and self.approval is None:
             self._arm_dismiss()
 
     def _on_click(self, _event: Any = None) -> None:
+        if self.approval is not None:
+            return  # 点卡片空白处不消失，必须点按钮
         self.dismiss()
 
     def _on_close_click(self, _event: Any = None) -> str:
+        if self.approval is not None:
+            self._decide(False)  # 点右上角 ✕ 视为拦截
+            return "break"
         self.close()
         return "break"
 
@@ -317,6 +385,22 @@ def _relayout(root: tk.Misc) -> None:
         cursor -= toast.height + GAP
 
 
+def write_approval_response(approval_id: str, approved: bool) -> None:
+    """把用户点击结果原子写回响应文件（Hook 进程轮询读取）。"""
+    try:
+        directory = paths.approval_dir()
+        directory.mkdir(parents=True, exist_ok=True)
+        target = paths.approval_response_file(approval_id)
+        tmp = target.with_name(f".{target.name}.tmp")
+        tmp.write_text(
+            json.dumps({"approved": bool(approved), "ts": time.time()}),
+            encoding="utf-8",
+        )
+        os.replace(tmp, target)
+    except OSError:
+        pass
+
+
 def show_toast(
     root: tk.Misc,
     *,
@@ -325,6 +409,7 @@ def show_toast(
     kind: str | None = None,
     duration: int = DEFAULT_DURATION,
     palette: Palette | None = None,
+    approval: dict[str, Any] | None = None,
 ) -> Toast:
     """在当前 Tk 进程中显示一条通知卡片（自动堆叠、自动消失）。"""
     palette = palette or get_palette()
@@ -336,6 +421,7 @@ def show_toast(
         kind=resolved,
         palette=palette,
         duration=duration,
+        approval=approval,
     )
     _active(root).append(toast)
     _relayout(root)  # 先把所有卡片（含新卡片）排好位置
@@ -400,8 +486,21 @@ def _spawn_host() -> bool:
         return False
 
 
-def request(title: str, message: str, *, kind: str | None = None) -> bool:
+def request(
+    title: str,
+    message: str,
+    *,
+    kind: str | None = None,
+    approval: dict[str, Any] | None = None,
+) -> bool:
     """投递一条通知：写请求文件并确保宿主进程在运行。
+
+    Args:
+        title: 通知标题。
+        message: 通知正文。
+        kind: 图标语义（running / paused / locked / info），缺省按标题推断。
+        approval: 确认请求 ``{"id": ..., "timeout": 秒}``；带上后卡片显示
+            「拦截」「允许继续」按钮并写回 ``paths.approval_dir()``。
 
     Returns:
         True 表示请求已投递（宿主已在运行或成功拉起）；False 表示当前环境
@@ -412,12 +511,14 @@ def request(title: str, message: str, *, kind: str | None = None) -> bool:
     try:
         directory = paths.toast_dir()
         directory.mkdir(parents=True, exist_ok=True)
-        payload = {
+        payload: dict[str, Any] = {
             "title": str(title),
             "message": str(message),
             "kind": kind or infer_kind(title),
             "ts": time.time(),
         }
+        if approval is not None:
+            payload["approval"] = approval
         name = f"{time.time_ns()}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
         tmp = directory / f"{name}.tmp"
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -459,6 +560,7 @@ def run_host() -> int:
                         body=str(data.get("message") or ""),
                         kind=data.get("kind"),
                         palette=palette,
+                        approval=data.get("approval"),
                     )
             busy = bool(requests) or bool(_ACTIVE.get(id(root)))
             if busy:

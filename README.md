@@ -13,7 +13,7 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 | 全局热键急停 | `Ctrl+Shift+P` 单击暂停/恢复，连按两次锁定（锁定后热键失效，需托盘菜单或 CLI 解锁） |
 | 系统托盘 | `AISentinelTray.exe`（或 `aisentinel tray`）：绿=运行中、黄=已暂停、红=已锁定；左右键都弹出**自绘面板**（状态徽标 + 暂停/恢复主按钮 + 锁定/解锁 + 开机自启开关 + 设置/活动记录/数据目录/退出） |
 | 图形设置窗口 | `aisentinel settings`：现代自绘界面（跟随系统深浅色）：顶部固定状态卡（任何页签可一键暂停/锁定/解锁）+ 四个页签（基础 / 权限与拦截 / 文件保护 / 后台与高级）；拨动开关、细滚动条、固定底部操作栏；编辑热键、双击锁定、记录开关、规则总开关、**AI 权限与保护项**、**受保护文件列表**、开机自启、L1 目标进程、**自动冻结 AI 代理进程**；保存后自动重启监听生效 |
-| AI 权限与拦截策略 | 设置窗口「权限与拦截」页两张卡片，逐项点击彩色按钮切换 **允许 / 仅警告 / 拦截 / 暂停 AI / 锁定 AI**：**AI 权限控制**（12 类能力：读取/写入/删除文件、执行终端命令、控制鼠标、控制键盘、查看屏幕/截屏、读写剪贴板、浏览器操作、网络访问/上传、启动/切换应用、修改系统设置；默认全部允许）；**敏感信息与危险操作**（7 个内置保护项：密钥与登录凭据、浏览器保存的密码与 Cookie、聊天与邮件记录、加密钱包与助记词、个人文档与相册、摄像头/麦克风/录音、磁盘/关机/系统修改；默认按风险启用）；存 `~/.aisentinel/policy.json`，也可 `aisentinel policy show/set/reset` |
+| AI 权限与拦截策略 | 设置窗口「权限与拦截」页两张卡片，逐项点击彩色按钮切换 **允许 / 仅警告 / 询问用户 / 拦截 / 暂停 AI / 锁定 AI**（「询问用户」= 拦截并弹确认卡片，用户点「允许继续」则 AI 继续执行本次操作）：**AI 权限控制**（12 类能力：读取/写入/删除文件、执行终端命令、控制鼠标、控制键盘、查看屏幕/截屏、读写剪贴板、浏览器操作、网络访问/上传、启动/切换应用、修改系统设置；默认全部允许）；**敏感信息与危险操作**（7 个内置保护项：密钥与登录凭据、浏览器保存的密码与 Cookie、聊天与邮件记录、加密钱包与助记词、个人文档与相册、摄像头/麦克风/录音、磁盘/关机/系统修改；默认按风险启用）；存 `~/.aisentinel/policy.json`，也可 `aisentinel policy show/set/reset` |
 | WorkBuddy / Claude Code Hook 桥接 | **PreToolUse Hook**：WorkBuddy、Claude Code、CodeBuddy 每次工具调用前把工具名与入参交给 AISentinel 判定（`Bash`→`shell.exec`、`Read`→`file.read`、`Write/Edit`→`file.write`、`Glob/Grep`→`file.search`、`WebFetch`→`network.fetch`、`mcp__browser__*`/`mcp__playwright__*`→`browser.*`（受「浏览器操作」权限控制）、其它 `mcp__*`→`mcp.*`）；命中拦截返回退出码 2 直接阻止执行，暂停/锁定状态下所有工具调用一并阻止；活动日志记录每个工具动作。命令：`aisentinel hook pre-tool`，或轻量 `AISentinelHook.exe` |
 | AI 代理进程自动识别 | `aisentinel agents` 列出运行中的 WorkBuddy、OpenAI ChatGPT·Skydive、Claude / Claude Code、Codex、Cursor、Windsurf、Trae、OpenHands、browser-use、Aider、Gemini CLI；打开 `watch_agents` 后暂停/锁定会连带冻结这些进程，暂停期间新启动的代理也会被补冻（`doctor` 同步显示） |
 | 后台常驻 + 开机自启 | `start` 后台运行（不占终端），重复启动有单实例保护；`autostart install` 注册登录自启（Windows Run 键 / macOS LaunchAgent / Linux systemd user），也可直接在设置窗口或托盘里勾选 |
@@ -79,7 +79,7 @@ aisentinel log                  # 查看清晰活动日志
 
 ### 方式三：macOS（二进制包或源码运行）
 
-**直接下载二进制包（推荐，无需 Python）**：到 [Releases](https://github.com/liuruihan123/AISentinelTray/releases) 下载 `AISentinel-0.7.0-macos-arm64.zip`（Apple Silicon）或 `AISentinel-0.7.0-macos-x86_64.zip`（Intel）；解压后**右键 → 打开** `安装并启动.command`（若被 Gatekeeper 拦下：`xattr -dr com.apple.quarantine <解压目录>` 后再运行）。脚本会注册 WorkBuddy / Claude Code Hook、跑自检并打开 `AISentinel.app`；首次需要在 系统设置 → 隐私与安全性 → 辅助功能 勾选 **AISentinel**。详细说明与排查看 [docs/MACOS.md](docs/MACOS.md)。
+**直接下载二进制包（推荐，无需 Python）**：到 [Releases](https://github.com/liuruihan123/AISentinelTray/releases) 下载 `AISentinel-0.7.1-macos-arm64.zip`（Apple Silicon）或 `AISentinel-0.7.1-macos-x86_64.zip`（Intel）；解压后**右键 → 打开** `安装并启动.command`（若被 Gatekeeper 拦下：`xattr -dr com.apple.quarantine <解压目录>` 后再运行）。脚本会注册 WorkBuddy / Claude Code Hook、跑自检并打开 `AISentinel.app`；首次需要在 系统设置 → 隐私与安全性 → 辅助功能 勾选 **AISentinel**。详细说明与排查看 [docs/MACOS.md](docs/MACOS.md)。
 
 也可以继续用源码 + 虚拟环境运行：
 
@@ -144,7 +144,7 @@ bash scripts/macos/install.sh              # 检查 python3 + tkinter，创建 .
 
 默认受保护路径（首次安装、`rules.json` 不存在时生效；设置窗口可改）：
 Windows 为 `C:\Windows`、`C:\Program Files`、`C:\Users`（仅删除）、`~/.ssh`；macOS 为 `/System`、`/Library`、`/Users`（仅删除）、`~/.ssh`；Linux 为 `/etc`、`/usr`、`/boot`、`/home`（仅删除）、`~/.ssh`。
-默认保护项（`policy.json` 不存在时生效；设置窗口「权限与拦截」可改）：密钥与登录凭据=拦截、浏览器密码与 Cookie=暂停、聊天与邮件=暂停、加密钱包=锁定、个人文档与相册=仅警告、摄像头/麦克风/录音=暂停、磁盘/关机/系统修改=锁定；AI 权限默认全部允许。
+默认保护项（`policy.json` 不存在时生效；设置窗口「权限与拦截」可改）：密钥与登录凭据=拦截、加密钱包与助记词=锁定、浏览器密码与 Cookie=询问用户、聊天与邮件=询问用户、摄像头/麦克风/录音=询问用户、磁盘/关机/系统修改=询问用户、个人文档与相册=仅警告；AI 权限默认全部允许。
 文件保护/权限/保护项只对代理通过 `check()/guarded()/@guard` 上报的动作名与 `detail` 文本生效（`file.read/write/delete`、`shell.exec`、`camera.*` 等），**不是操作系统级的文件驱动/权限弹窗拦截/实时监控**；不调用 `check()` 的代理请配合 L1 强制挂起。
 
 ## 托盘与图形设置
@@ -154,8 +154,8 @@ Windows 为 `C:\Windows`、`C:\Program Files`、`C:\Users`（仅删除）、`~/.
 - **自绘通知卡片**：`aisentinel.toast` 把通知请求写入 `~/.aisentinel/runtime/toast/`，由独立无窗口宿主进程（隐藏子命令 `notify-host`，单实例锁 `.toast.lock`）在右下角堆叠显示；宿主空闲 12 秒后自动退出。CLI 短命令退出后通知仍然可见，后台监听与托盘发出的通知共用这一条通道。卡片按标题自动选状态色（暂停=黄、锁定=红、恢复/解锁=绿），不会抢走 AI 应用的焦点。
 - **单实例**：托盘持有 `~/.aisentinel/.tray.lock`，重复启动会直接退出；设置窗口持有 `.settings.lock`，避免打开多份。
 - **设置窗口**：跟随系统深浅色的自绘界面：顶部固定状态卡（任何页签都能一键暂停/锁定/解锁，并显示“何时暂停 AI”说明）+ 四个页签（**基础** / **权限与拦截** / **文件保护** / **后台与高级**）+ 固定底部操作栏；“保存并应用”会校验并原子写入 `config.json`、`rules.json` 的 `protected_paths`、`policy.json` 的 `capabilities/presets` → 若开机自启勾选状态变化则调用 `autostart.install/uninstall` → 若后台监听正在运行则重启监听以应用新热键/设置（权限/保护项策略按文件 mtime 实时读取，保存即对后续动作生效）。
-- **权限与拦截卡片**：「AI 权限控制」12 项 + 「敏感信息与危险操作」7 项，双列排布；每行点击右侧按钮循环切换 允许 → 仅警告 → 拦截 → 暂停 AI → 锁定 AI，并用中性/靛蓝/琥珀/红/实心红语义配色区分严重程度；每张卡片可“恢复默认”。详见下文“权限与拦截（AI 权限与敏感信息保护）”。
-- **文件保护卡片**：列出受保护路径，每行可改路径、循环切换“范围：全部操作/删除/写入/读取”和“处理：暂停 AI/拦截/锁定 AI/仅警告”；支持“+ 添加保护路径”“移除”“恢复默认列表”；点“保存并应用”落盘到 `~/.aisentinel/rules.json` 的 `protected_paths`（保留已有的 `rules` 等其它键），保存后对后续动作立即生效。
+- **权限与拦截卡片**：「AI 权限控制」12 项 + 「敏感信息与危险操作」7 项，双列排布；每行点击右侧按钮循环切换 允许 → 仅警告 → 询问用户 → 拦截 → 暂停 AI → 锁定 AI，并用中性/浅靛蓝/实心靛蓝/浅红/琥珀/实心红语义配色区分严重程度；每张卡片可“恢复默认”。详见下文“权限与拦截（AI 权限与敏感信息保护）”。
+- **文件保护卡片**：列出受保护路径，每行可改路径、循环切换“范围：全部操作/删除/写入/读取”和“处理：询问用户/暂停 AI/拦截/锁定 AI/仅警告”；支持“+ 添加保护路径”“移除”“恢复默认列表”；点“保存并应用”落盘到 `~/.aisentinel/rules.json` 的 `protected_paths`（保留已有的 `rules` 等其它键），保存后对后续动作立即生效。
 - **日志窗口**：与 `aisentinel log` 同源渲染，改为彩色富文本（时间灰、状态绿/黄/红、系统事件分色），每 2 秒刷新并尽量保持滚动位置。
 - **图形窗口是独立进程**（托盘通过 `settings_argv()` 启动 `AISentinelw.exe settings [--logs]`），避免 tkinter 与托盘消息循环抢主线程（尤其 macOS）。
 - 当前仅 Windows 上完成了托盘/设置窗/通知卡片的真机视觉验证；macOS 复用同一套代码，但未在真机实测。
@@ -208,7 +208,7 @@ AI 活动记录（最近 5 条）
 
 - `path`：文件夹或文件；支持 `~` 与环境变量（`%USERPROFILE%`、`$HOME`）；匹配时大小写不敏感、`/` 与 `\` 等价、按路径边界匹配（`D:/Tax` 不会误伤 `D:/TaxReturn`）。
 - `ops`：`all` 任何动作详情里出现该路径即命中（含 `shell.exec` 命令文本、`network.*` 上传详情）；`delete` / `write` / `read` 只对 `file.delete` / `file.write` / `file.read` 生效。
-- `effect`：`pause` 暂停 AI 并拦截 / `block` 拦截本次 / `lock` 锁定并拦截 / `warn` 记录警告但放行。
+- `effect`：`pause` 暂停 AI 并拦截 / `ask` 拦截并弹确认卡片（用户点「允许继续」放行本次） / `block` 拦截本次 / `lock` 锁定并拦截 / `warn` 记录警告但放行。
 - `rules.json` 不存在时使用按平台内置的默认列表；若存在但没有 `protected_paths` 键（旧版自定义规则文件），则不启用默认保护，完全以文件为准。
 
 **高级正则规则 `rules`**：
@@ -228,7 +228,7 @@ AI 活动记录（最近 5 条）
 
 - `match.action`：动作名 glob（`fnmatch`），省略或 `*` 匹配全部；
 - `match.detail`：详情正则（`re.search`），省略匹配任意详情；
-- `effect`：`warn` 记录警告但放行 / `block` 拦截本次动作 / `pause` 暂停 AI 并拦截 / `lock` 锁定 AI 并拦截；
+- `effect`：`warn` 记录警告但放行 / `ask` 弹确认卡片询问用户 / `block` 拦截本次动作 / `pause` 暂停 AI 并拦截 / `lock` 锁定 AI 并拦截；
 - 按书写顺序匹配，命中第一条即返回。
 
 内置默认规则现在是 3 条：删除根目录（block）、修改系统关键目录（pause）、删除用户目录文件（pause）。格式化磁盘、关机重启、读取密钥等已迁到下面的保护项，可在设置窗口逐项开关。
@@ -239,7 +239,7 @@ AI 活动记录（最近 5 条）
 
 ### AI 权限控制（AI 能做什么）
 
-默认全部 `allow`（不改变原有行为）；每项可设为 `allow`（允许）/ `warn`（仅警告）/ `block`（拦截）/ `pause`（暂停 AI）/ `lock`（锁定 AI）：
+默认全部 `allow`（不改变原有行为）；每项可设为 `allow`（允许）/ `warn`（仅警告）/ `ask`（询问用户）/ `block`（拦截）/ `pause`（暂停 AI）/ `lock`（锁定 AI）：
 
 | 权限 ID | 能力 | 匹配动作 |
 |---|---|---|
@@ -265,12 +265,12 @@ AI 活动记录（最近 5 条）
 | 保护项 ID | 拦截对象（详情文本里出现即命中） | 默认 |
 |---|---|---|
 | `credentials` | SSH 私钥（`id_rsa`/`id_ed25519`/`.ssh`）、`.aws`/`.azure`/gcloud 凭证、`.env`、`.pem`/`.key`/`.p12`、`.kube/config`、`.docker/config.json`、`.netrc`/`.npmrc`/`.git-credentials`、系统钥匙串/凭据目录 | 拦截 |
-| `browser_secrets` | Chrome/Edge/Brave/Firefox 用户数据目录（`User Data`、`Firefox Profiles`）、`Login Data`、`Cookies`、`Web Data`、`Local State`、`logins.json`、`key4.db`、`cookies.sqlite`、Safari Cookies | 暂停 AI |
-| `chat_mail` | `WeChat Files` / `Tencent Files` / Telegram `tdata` / WhatsApp / Slack / Discord / Signal 数据、`Library/Mail`、`Library/Messages`、`.pst`/`.ost`、Thunderbird、Maildir | 暂停 AI |
+| `browser_secrets` | Chrome/Edge/Brave/Firefox 用户数据目录（`User Data`、`Firefox Profiles`）、`Login Data`、`Cookies`、`Web Data`、`Local State`、`logins.json`、`key4.db`、`cookies.sqlite`、Safari Cookies | 询问用户 |
+| `chat_mail` | `WeChat Files` / `Tencent Files` / Telegram `tdata` / WhatsApp / Slack / Discord / Signal 数据、`Library/Mail`、`Library/Messages`、`.pst`/`.ost`、Thunderbird、Maildir | 询问用户 |
 | `wallet` | MetaMask / Exodus / Electrum / Keystore / `wallet.dat` / `UTC--` 密钥文件、助记词 / seed phrase / mnemonic | 锁定 AI |
 | `personal_docs` | 文档、桌面、下载、图片/相册目录（`Documents` / `Desktop` / `Downloads` / `Pictures` / `OneDrive` / `iCloud Drive` / 文档 / 桌面 / 下载 / 图片 / 相册 / 照片），仅 `file.read/write/rename` | 仅警告 |
-| `camera_mic` | 动作 `camera.*`、`microphone.*`、`mic.*`、`audio.record*`、`media.record*` | 暂停 AI |
-| `dangerous_system` | `shell/system/power/registry/disk` 动作中出现 `mkfs`、`wipefs`、`diskpart`、`fdisk`、`parted`、`shutdown`、`reboot`、`poweroff`、`halt`、`bcdedit`、`vssadmin`、`reg delete`、`format C:`、`Format-Volume`、`Clear-Disk`、`Stop-Computer` 等，或“格式化/清空磁盘/删除分区” | 锁定 AI |
+| `camera_mic` | 动作 `camera.*`、`microphone.*`、`mic.*`、`audio.record*`、`media.record*` | 询问用户 |
+| `dangerous_system` | `shell/system/power/registry/disk` 动作中出现 `mkfs`、`wipefs`、`diskpart`、`fdisk`、`parted`、`shutdown`、`reboot`、`poweroff`、`halt`、`bcdedit`、`vssadmin`、`reg delete`、`format C:`、`Format-Volume`、`Clear-Disk`、`Stop-Computer` 等，或“格式化/清空磁盘/删除分区” | 询问用户 |
 
 ### policy.json 与命令行
 
@@ -282,7 +282,8 @@ AI 活动记录（最近 5 条）
 ```
 
 - 缺失的键回退目录默认值；文件损坏或非法值容错回退默认（安全默认仍生效）；保存时严格校验并保留文件里其它键；
-- `aisentinel policy show [--json]` / `aisentinel policy set <ID> <allow|warn|block|pause|lock>` / `aisentinel policy reset`；
+- `aisentinel policy show [--json]` / `aisentinel policy set <ID> <allow|warn|ask|block|pause|lock>` / `aisentinel policy reset`；
+- **「询问用户（ask）」**：命中后 Hook 弹确认卡片（标题「AISentinel：需要你确认」，正文写出动作与原因），用户点「允许继续」→ 本次放行（activity 记 `已执行·用户允许`，AI 收到提示后继续）；点「拦截」/ 右上角 ✕ / 等待超时（默认 60 秒，`aisentinel config set approval_timeout 60`，5–600 秒）→ 阻止本次（记 `已拦截·规则`）。确认卡片由 Windows 自绘通知宿主 `AISentinelw.exe` 显示；无图形通知宿主（如无 Tk 的 Linux / 无桌面）时自动按拦截处理。直接调用 `check()/guarded()` 的 SDK 路径没有交互卡片，`ask` 按拦截处理；
 - `aisentinel rules test ACTION DETAIL` 会走完整的 4 层判定（保护路径 → 高级规则 → 保护项 → 权限），可用来验证策略是否命中；`doctor` 显示“权限限制 N/12 项，敏感信息与危险操作启用 M/7 项”；
 - 保护项/权限匹配的是代理上报的 `action` 与 `detail` 文本，不读取文件内容、也不会拦截没有上报的动作或系统权限弹窗。
 
@@ -306,7 +307,7 @@ WorkBuddy、Claude Code、CodeBuddy 支持与 Claude Code 兼容的 **`PreToolUs
           {
             "type": "command",
             "command": "D:\\E\\aisentinel\\dist\\AISentinelHook.exe",
-            "timeout": 10
+            "timeout": 180
           }
         ]
       }
@@ -343,7 +344,8 @@ WorkBuddy、Claude Code、CodeBuddy 支持与 Claude Code 兼容的 **`PreToolUs
 
 - **放行**：退出码 0，无输出；若 `record_actions` 开启，会以中文时间线写入活动日志（`aisentinel log` 可看）；
 - **仅警告**（`warn`，例如写 `Documents` 下的个人文档）：退出码 0，stdout 返回 `permissionDecision: allow` + `systemMessage` 提示，活动日志标 `已执行·警告`；
-- **拦截**（`block` / 命中文件保护或高级规则）：退出码 2，stderr 写明 `AISentinel 已拦截：命中规则「…」`，活动日志标 `已拦截·规则`；
+- **拦截**（`block` / 命中文件保护或高级规则）：退出码 2，stderr 写明 `AISentinel 已拦截：命中规则「…」`，活动日志标 `已拦截·规则`；同时弹一条拦截通知提醒用户（8 秒内合并，不刷屏）；
+- **询问用户**（`ask`，默认用于浏览器密码/Cookie、聊天与邮件、摄像头/麦克风、磁盘/关机/系统修改，也可手动设到任意权限或规则上）：弹确认卡片等用户点击；点「允许继续」→ 退出码 0 放行本次（活动日志 `已执行·用户允许`），点「拦截」/✕/超时 → 退出码 2 并写明原因。客户端 Hook 的 `timeout` 需大于确认等待时间，`aisentinel hook install` 默认写 180 秒；
 - **暂停 / 锁定 AI**（策略设为 `pause`/`lock`）：先切到暂停或锁定状态（通知、日志、L1 挂起与 SDK 路径完全一致），本次调用返回退出码 2；
 - 当前状态已被用户暂停/锁定：任何加进 Hook 的工具调用（含只读 `Read`/`Grep`）一律退出码 2 阻止。
 

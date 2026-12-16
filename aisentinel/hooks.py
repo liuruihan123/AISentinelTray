@@ -17,6 +17,8 @@ detail（如 ``Bash`` + ``command`` → ``shell.exec`` + 命令文本，``Read``
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
 import re
@@ -25,11 +27,14 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import paths
+from .activity import label_for
 from .activity import record as record_activity
 from .config import load_config
 from .events import log_event
@@ -124,6 +129,153 @@ _SKIP_TOOLS = {
 }
 
 _MAX_DETAIL = 1000
+# 规则拦截通知的合并窗口（秒）：AI 连续重试被拦时只提醒一次，避免刷屏
+_BLOCK_NOTIFY_INTERVAL = 8.0
+
+
+def _send_block_notify(title: str, body: str) -> None:
+    """弹系统通知；测试可替换此函数。通知失败不影响拦截。"""
+    try:
+        from .backends.notify import notify as send_notification
+
+        send_notification(title, body)
+    except Exception:  # noqa: BLE001 - 通知失败绝不能影响拦截
+        pass
+
+
+def _notify_blocked(action: str, reason: str) -> None:
+    """规则拦截时提醒用户：这一步被拦下了，AI 仍可继续其它操作。
+
+    在合并窗口内只弹一次；写标记失败或无权限时直接跳过，不影响拦截。
+    """
+    if os.environ.get("AISENTINEL_NO_TOAST") or os.environ.get("AISENTINEL_NO_NOTIFY"):
+        return
+    try:
+        stamp = paths.home() / "runtime" / "block-notify.stamp"
+        now = time.time()
+        try:
+            last = float(stamp.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            last = 0.0
+        if now - last < _BLOCK_NOTIFY_INTERVAL:
+            return
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(f"{now:.3f}", encoding="utf-8")
+    except OSError:
+        return
+    label = label_for(action)
+    body = (
+        f"AI 尝试{label}，已阻止这一步（{reason}）。"
+        "让 AI 继续就保持现状；按全局热键可暂停/恢复 AI。"
+    )
+    _send_block_notify("AISentinel：已拦截 AI 操作", body)
+
+
+def _request_approval(
+    action: str, detail: str, reason: str, timeout: float
+) -> bool | None:
+    """弹出确认卡片并等待用户点击。
+
+    Args:
+        action: 被询问的动作标识（browser.navigate / shell.exec 等）。
+        detail: 动作详情（显示在卡片上，帮助用户判断）。
+        reason: 命中原因（规则名 + 说明）。
+        timeout: 等待秒数。
+
+    Returns:
+        True=用户点了「允许继续」；False=用户点了「拦截」；
+        None=超时或无法弹出确认卡片（调用方按拦截处理）。
+    """
+    from . import paths, toast
+
+    # 同一操作在短窗口内只问一次：WorkBuddy 对部分工具（如浏览器）会连续触发
+    # 两次 Hook，第二次直接复用刚才用户的点击结果，避免重复弹卡片。
+    key = hashlib.sha1(
+        f"{action}\n{detail}\n{reason}".encode("utf-8", "replace")
+    ).hexdigest()
+    cache = paths.home() / "runtime" / "approval-cache.json"
+    now = time.time()
+    try:
+        cached = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cached = None
+    if (
+        isinstance(cached, dict)
+        and cached.get("key") == key
+        and now - float(cached.get("ts") or 0.0) < 10.0
+    ):
+        result = cached.get("result")
+        if result == "timeout":
+            return None
+        return bool(cached.get("approved"))
+
+    approval_id = uuid.uuid4().hex
+    snippet = detail if len(detail) <= 140 else detail[:140] + "…"
+    body = (
+        f"AI 想{label_for(action)}：{snippet}\n"
+        f"{reason}\n"
+        f"{int(timeout)} 秒内未选择将自动拦截。"
+    )
+    try:
+        delivered = toast.request(
+            "AISentinel：需要你确认",
+            body,
+            kind="paused",
+            approval={"id": approval_id, "timeout": int(max(5, timeout))},
+        )
+    except Exception:  # noqa: BLE001 - 弹窗失败按拦截处理
+        return None
+    if not delivered:
+        return None
+    response = paths.approval_response_file(approval_id)
+    deadline = time.monotonic() + max(1.0, timeout)
+    while time.monotonic() < deadline:
+        try:
+            raw = response.read_text(encoding="utf-8")
+        except OSError:
+            time.sleep(0.08)
+            continue
+        with contextlib.suppress(OSError):
+            response.unlink()
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return False
+        answer = bool(data.get("approved")) if isinstance(data, dict) else False
+        _remember_approval(cache, key, answer)
+        return answer
+    with contextlib.suppress(OSError):
+        response.unlink()
+    _remember_approval(cache, key, None)
+    return None
+
+
+def _remember_approval(cache: Path, key: str, approved: bool | None) -> None:
+    """记录本次结果（允许 / 拒绝 / 超时），供同一操作的重复 Hook 调用复用（10 秒内有效）。"""
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache.with_name(cache.name + ".tmp")
+        if approved is None:
+            payload = {
+                "key": key,
+                "result": "timeout",
+                "approved": False,
+                "ts": time.time(),
+            }
+        else:
+            payload = {
+                "key": key,
+                "result": "allow" if approved else "deny",
+                "approved": bool(approved),
+                "ts": time.time(),
+            }
+        tmp.write_text(
+            json.dumps(payload, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        os.replace(tmp, cache)
+    except OSError:
+        pass
 
 
 @dataclass(frozen=True)
@@ -418,7 +570,70 @@ def evaluate_pre_tool(
         except LockedStateError:
             pass
 
-    if not decision.allowed:
+    snap = read_state()
+    if decision.effect == "ask" and snap.state == State.RUNNING:
+        timeout = float(load_config().get("approval_timeout", 60) or 60)
+        approved = _request_approval(action, detail, reason_text, timeout)
+        if approved is True:
+            record_activity(
+                action,
+                detail=detail,
+                status="approved",
+                reason=reason_text,
+                rule=decision.rule,
+            )
+            log_event(
+                "action_approved",
+                action=action,
+                detail=detail,
+                source=source,
+                rule=decision.rule,
+            )
+            return HookResult(
+                exit_code=0,
+                stdout=_json_system(
+                    "AISentinel：用户已点击「允许继续」，本次操作放行，请继续执行。",
+                    f"用户已允许（{decision.rule}）",
+                ),
+                action=action,
+                detail=detail,
+                effect="ask",
+                reason=reason_text,
+            )
+        why = (
+            "用户点击了「拦截」"
+            if approved is False
+            else "等待用户确认超时或无法弹出确认卡片"
+        )
+        deny_reason = f"{reason_text}（{why}）"
+        record_activity(
+            action,
+            detail=detail,
+            status="denied",
+            reason=deny_reason,
+            rule=decision.rule,
+        )
+        log_event(
+            "action_blocked",
+            action=action,
+            detail=detail,
+            source=source,
+            rule=decision.rule,
+            reason=deny_reason,
+        )
+        return HookResult(
+            exit_code=2,
+            stderr=(
+                f"AISentinel 已拦截：{deny_reason}（action={action}）。"
+                "请等用户确认后再继续。"
+            ),
+            action=action,
+            detail=detail,
+            effect="ask",
+            reason=deny_reason,
+        )
+
+    if decision.effect != "ask" and not decision.allowed:
         record_activity(
             action,
             detail=detail,
@@ -434,6 +649,7 @@ def evaluate_pre_tool(
             rule=decision.rule,
             reason=reason_text,
         )
+        _notify_blocked(action, reason_text)
         return HookResult(
             exit_code=2,
             stderr=f"AISentinel 已拦截：{reason_text}（action={action}）",
@@ -443,7 +659,6 @@ def evaluate_pre_tool(
             reason=reason_text,
         )
 
-    snap = read_state()
     if snap.state == State.RUNNING:
         if decision.effect == "warn":
             record_activity(
@@ -525,7 +740,10 @@ def hook_command() -> str:
     else:
         args = [sys.executable, "-m", "aisentinel", "hook", "pre-tool"]
     if os.name == "nt":
-        return subprocess.list2cmdline(args)
+        # 客户端（WorkBuddy）通过 Git Bash 执行 Hook：路径若用反斜杠会被 bash
+        # 当转义符吃掉（D:\E\... -> D:E...，exit 127），因此统一输出正斜杠。
+        parts = [Path(args[0]).as_posix(), *args[1:]]
+        return subprocess.list2cmdline(parts)
     return shlex.join(args)
 
 
@@ -564,7 +782,9 @@ def install_client_hooks() -> tuple[int, list[str]]:
 
     entry = {
         "matcher": ".*",
-        "hooks": [{"type": "command", "command": command, "timeout": 10}],
+        # 等待用户在确认卡片上点击最长可达 approval_timeout（默认 60s），
+        # 因此给客户端留足 180s，避免「询问用户」在等待中被客户端提前杀掉
+        "hooks": [{"type": "command", "command": command, "timeout": 180}],
     }
     lines: list[str] = []
     failed = False

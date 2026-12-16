@@ -35,12 +35,12 @@ def test_catalog_ids_and_defaults_are_valid() -> None:
     defaults = default_policy()
     assert all(value == "allow" for value in defaults.capabilities.values())
     assert defaults.presets["credentials"] == "block"
-    assert defaults.presets["browser_secrets"] == "pause"
-    assert defaults.presets["chat_mail"] == "pause"
+    assert defaults.presets["browser_secrets"] == "ask"
+    assert defaults.presets["chat_mail"] == "ask"
     assert defaults.presets["wallet"] == "lock"
     assert defaults.presets["personal_docs"] == "warn"
-    assert defaults.presets["camera_mic"] == "pause"
-    assert defaults.presets["dangerous_system"] == "lock"
+    assert defaults.presets["camera_mic"] == "ask"
+    assert defaults.presets["dangerous_system"] == "ask"
 
 
 # ---------------------------------------------------------------------------
@@ -55,13 +55,13 @@ def test_default_policy_catches_sensitive_data(isolated_home: Path) -> None:
         "file.read",
         r"读取 C:/Users/Alice/AppData/Local/Google/Chrome/User Data/Default/Login Data",
     )
-    assert hit is not None and hit.effect == "pause"
+    assert hit is not None and hit.effect == "ask"
     assert "浏览器" in hit.rule
 
     hit = evaluate_policy(
         "file.read", r"读取 C:/Users/Alice/Documents/WeChat Files/wxid/msg.db"
     )
-    assert hit is not None and hit.effect == "pause"
+    assert hit is not None and hit.effect == "ask"
     assert "聊天" in hit.rule
 
     hit = evaluate_policy("file.read", "读取 D:/Exodus/exodus.wallet 与助记词")
@@ -73,7 +73,7 @@ def test_default_policy_catches_sensitive_data(isolated_home: Path) -> None:
     assert hit.message and "个人文档" in hit.message
 
     hit = evaluate_policy("camera.open", "打开摄像头")
-    assert hit is not None and hit.effect == "pause"
+    assert hit is not None and hit.effect == "ask"
     assert "摄像头" in hit.rule
 
     for command in (
@@ -82,7 +82,7 @@ def test_default_policy_catches_sensitive_data(isolated_home: Path) -> None:
         "Format-Volume -DriveLetter D",
     ):
         hit = evaluate_policy("shell.exec", command)
-        assert hit is not None and hit.effect == "lock", command
+        assert hit is not None and hit.effect == "ask", command
         assert hit.rule == "保护项：磁盘、关机与系统修改"
 
 
@@ -101,12 +101,12 @@ def test_integrated_evaluate_uses_policy_defaults(isolated_home: Path) -> None:
     cloud = evaluate("file.read", "读取 C:/Users/Alice/.aws/credentials")
     assert cloud.effect == "block" and cloud.rule == "保护项：密钥与登录凭据"
     assert not cloud.allowed
-    # 危险系统命令：由保护项锁定
+    # 危险系统命令：由保护项交给用户确认
     fmt = evaluate("shell.exec", "mkfs.ext4 /dev/sda1")
-    assert fmt.effect == "lock"
+    assert fmt.effect == "ask"
     # 摄像头
     cam = evaluate("camera.open", "打开摄像头")
-    assert cam.effect == "pause"
+    assert cam.effect == "ask"
 
 
 def test_evaluate_layer_priority(isolated_home: Path) -> None:
@@ -201,7 +201,7 @@ def test_presets_can_be_disabled_and_locked_down(isolated_home: Path) -> None:
     # 单项修改不影响其它项
     pol = load_policy()
     assert pol.presets["wallet"] == "lock"
-    assert pol.presets["chat_mail"] == "pause"
+    assert pol.presets["chat_mail"] == "ask"
 
 
 # ---------------------------------------------------------------------------
@@ -294,4 +294,11 @@ def test_policy_to_dict_is_json_serializable() -> None:
     assert list(data) == ["capabilities", "presets"]
     assert list(data["capabilities"]) == [cap.id for cap in CAPABILITIES]
     assert json.loads(json.dumps(data))["presets"]["wallet"] == "lock"
-    assert policy_mod.POLICY_EFFECTS == ("allow", "warn", "block", "pause", "lock")
+    assert policy_mod.POLICY_EFFECTS == (
+        "allow",
+        "warn",
+        "ask",
+        "block",
+        "pause",
+        "lock",
+    )
