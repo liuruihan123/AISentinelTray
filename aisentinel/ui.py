@@ -995,7 +995,7 @@ class SettingsWindow:
         )
         tk.Label(
             content,
-            text="托盘只是界面壳，退出托盘不影响后台监听；数据目录可用下方“打开数据目录”查看。",
+            text="托盘菜单「退出托盘」只关界面、后台继续；「彻底退出」会停止后台并恢复 AI。数据目录可用下方“打开数据目录”查看。",
             bg=p.surface,
             fg=p.faint,
             font=font(9),

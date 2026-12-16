@@ -6,7 +6,14 @@ import json
 from pathlib import Path
 
 from aisentinel.backends.filelock import InstanceLock
-from aisentinel.service import listener_alive, read_pid, running_pid, stop_listener
+from aisentinel.service import (
+    listener_alive,
+    quit_all,
+    read_pid,
+    running_pid,
+    stop_listener,
+)
+from aisentinel.state import State, read_state, write_state
 
 
 def test_instance_lock_is_exclusive(isolated_home: Path) -> None:
@@ -44,6 +51,27 @@ def test_listener_alive_reflects_lock(isolated_home: Path, capsys) -> None:
 def test_stop_when_not_running(isolated_home: Path, capsys) -> None:
     assert stop_listener() == 0
     assert "未在运行" in capsys.readouterr().out
+
+
+def test_quit_all_restores_running_state(isolated_home: Path, monkeypatch) -> None:
+    """彻底退出会把 paused / locked 复位到 running，避免 Hook 卡死 AI。"""
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "aisentinel.backends.notify.notify", lambda t, m, **kw: sent.append((t, m))
+    )
+
+    write_state(State.PAUSED, "test")
+    assert quit_all(notify=False) == 0
+    assert read_state().state == State.RUNNING
+
+    write_state(State.LOCKED, "test")
+    assert quit_all(notify=False) == 0
+    assert read_state().state == State.RUNNING
+
+    write_state(State.PAUSED, "test")
+    assert quit_all(notify=True) == 0
+    assert read_state().state == State.RUNNING
+    assert any("彻底退出" in t for t, _ in sent)
 
 
 def test_cli_status_shows_listener_state(isolated_home: Path, capsys) -> None:

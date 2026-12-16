@@ -116,10 +116,12 @@ class TrayPopup:
         palette: Palette,
         *,
         on_quit: Callable[[], Any] | None = None,
+        on_quit_all: Callable[[], Any] | None = None,
     ) -> None:
         self.app = app
         self.palette = palette
         self.on_quit = on_quit
+        self.on_quit_all = on_quit_all
         self._visible = False
         self._icons: dict[str, tk.PhotoImage] = {}
         self._autostart_row: _MenuRow | None = None
@@ -258,15 +260,25 @@ class TrayPopup:
             row=4, column=0, sticky="ew", pady=10
         )
 
+        self._quit_all_row = _MenuRow(
+            body,
+            palette,
+            "彻底退出",
+            self._on_quit_all,
+            hint="关闭界面 + 停止后台",
+            muted=True,
+        )
+        self._quit_all_row.grid(row=5, column=0, sticky="ew")
+
         self._quit_row = _MenuRow(
             body,
             palette,
             "退出托盘",
             self._on_quit,
-            hint="后台保护继续运行",
+            hint="仅关界面，后台继续",
             muted=True,
         )
-        self._quit_row.grid(row=5, column=0, sticky="ew")
+        self._quit_row.grid(row=6, column=0, sticky="ew")
 
         top.bind("<Escape>", lambda _e: self.hide())
         top.bind("<FocusOut>", self._on_focus_out)
@@ -392,6 +404,11 @@ class TrayPopup:
         self.hide()
         if self.on_quit is not None:
             self.on_quit()
+
+    def _on_quit_all(self) -> None:
+        self.hide()
+        if self.on_quit_all is not None:
+            self.on_quit_all()
 
     def close(self) -> None:
         """销毁面板窗口（托盘进程退出时调用）。"""

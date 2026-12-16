@@ -48,6 +48,7 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 .\AISentinel.exe autostart install         # 开机自动后台启动（也可在托盘/设置里勾选）
 .\AISentinel.exe autostart uninstall
 .\AISentinel.exe stop                      # 停止后台监听（不改变 AI 状态）
+.\AISentinel.exe quit                      # 彻底退出：恢复 AI 状态 + 停止后台监听
 ```
 
 托盘面板（左键或右键图标都会弹出；点击面板外 / Esc 收起）：
@@ -55,7 +56,8 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 - `暂停 AI / 恢复 AI` 主按钮，`锁定 AI`、`解锁 AI`
 - `开机自启` 行内拨动开关
 - `设置…`、`查看 AI 活动记录`、`打开数据目录`
-- `退出托盘`（后台保护继续运行）—— 托盘只是界面壳，退出不会停掉监听
+- `彻底退出`（关闭界面 + 停止后台，恢复 AI 到运行状态）—— 想完全关闭程序选这个
+- `退出托盘`（仅关界面，后台保护继续运行）—— 托盘只是界面壳，退出不会停掉监听
 
 > 托盘、设置窗与通知卡片都是自绘圆角窗口，并自动跟随 Windows 深色模式（深色标题栏 + 深色卡片）。
 
@@ -81,7 +83,7 @@ aisentinel log                  # 查看清晰活动日志
 
 ### 方式三：macOS（二进制包或源码运行）
 
-**直接下载二进制包（推荐，无需 Python）**：到 [Releases](https://github.com/liuruihan123/AISentinelTray/releases) 下载 `AISentinel-0.7.2-macos-arm64.zip`（Apple Silicon）或 `AISentinel-0.7.2-macos-x86_64.zip`（Intel）；解压后**右键 → 打开** `安装并启动.command`（若被 Gatekeeper 拦下：`xattr -dr com.apple.quarantine <解压目录>` 后再运行）。脚本会注册 WorkBuddy / Claude Code Hook、跑自检并打开 `AISentinel.app`；首次需要在 系统设置 → 隐私与安全性 → 辅助功能 勾选 **AISentinel**。详细说明与排查看 [docs/MACOS.md](docs/MACOS.md)。
+**直接下载二进制包（推荐，无需 Python）**：到 [Releases](https://github.com/liuruihan123/AISentinelTray/releases) 下载 `AISentinel-0.7.3-macos-arm64.zip`（Apple Silicon）或 `AISentinel-0.7.3-macos-x86_64.zip`（Intel）；解压后**右键 → 打开** `安装并启动.command`（若被 Gatekeeper 拦下：`xattr -dr com.apple.quarantine <解压目录>` 后再运行）。脚本会注册 WorkBuddy / Claude Code Hook、跑自检并打开 `AISentinel.app`；首次需要在 系统设置 → 隐私与安全性 → 辅助功能 勾选 **AISentinel**。详细说明与排查看 [docs/MACOS.md](docs/MACOS.md)。
 
 也可以继续用源码 + 虚拟环境运行：
 
@@ -397,6 +399,7 @@ echo '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_pat
 ```bash
 aisentinel start                 # 后台启动（Windows 用 pythonw/AISentinelw.exe；输出写 logs/listener.log）
 aisentinel stop                  # 停止监听（不改变 AI 状态）
+aisentinel quit                  # 彻底退出：恢复 AI 到运行 + 停止后台（托盘菜单「彻底退出」等价）
 aisentinel autostart install     # 注册登录自启（Windows Run 键指向同目录 AISentinelw.exe run）
 aisentinel autostart status
 aisentinel autostart uninstall
@@ -545,6 +548,7 @@ for step in plan:
 | `aisentinel settings [--logs]` | 打开图形设置窗口 / 只打开 AI 活动记录窗口（需 tkinter） |
 | `aisentinel run [--hotkey ...] [--no-double-lock]` | 前台运行监听（调试用；带单实例保护） |
 | `aisentinel start [--hotkey ...]` / `aisentinel stop` | 后台启动 / 停止监听（不影响 AI 状态） |
+| `aisentinel quit [--no-notify]` | 彻底退出：恢复 AI 状态 + 停止后台监听（托盘「彻底退出」等价） |
 | `aisentinel status [--json] [--wait [--timeout N]]` | 状态 + 监听进程；退出码 0/2/3 对应运行/暂停/锁定 |
 | `aisentinel pause [--reason R] [--no-notify]` / `resume [--no-notify]` / `lock` / `unlock` | 状态操作 |
 | `aisentinel config show [--json]` / `config set KEY VALUE` / `config reset` | 查看 / 修改 / 重置配置 |

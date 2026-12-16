@@ -2,6 +2,7 @@
 
 aisentinel start              # 后台常驻监听（推荐）
 aisentinel stop               # 停止后台监听（不改变 AI 状态）
+aisentinel quit               # 彻底退出（恢复 AI 状态 + 停止后台监听）
 aisentinel run                # 前台运行监听（调试用）
 aisentinel status             # 查看状态与监听进程，退出码 0/2/3
 aisentinel pause|resume|lock|unlock
@@ -72,6 +73,7 @@ from .rules import (
 )
 from .rules import evaluate as evaluate_rule
 from .service import (
+    quit_all,
     read_pid,
     running_pid,
     start_background,
@@ -217,6 +219,13 @@ def cmd_start(args: argparse.Namespace) -> int:
 def cmd_stop(args: argparse.Namespace) -> int:
     """停止后台监听（不影响 AI 状态）。"""
     return stop_listener()
+
+
+def cmd_quit(args: argparse.Namespace) -> int:
+    """彻底退出：恢复 AI 状态 + 停止后台监听。"""
+    rc = quit_all(notify=not args.no_notify)
+    print("已彻底退出：后台监听已停止，AI 恢复运行")
+    return rc
 
 
 # ---------------------------------------------------------------------------
@@ -671,6 +680,10 @@ def build_parser() -> argparse.ArgumentParser:
         if is_start:
             sp.add_argument("--hotkey", help="覆盖热键")
         sp.set_defaults(func=func)
+
+    q = sub.add_parser("quit", help="彻底退出（恢复 AI + 停止后台监听）")
+    q.add_argument("--no-notify", action="store_true", help="不弹退出通知")
+    q.set_defaults(func=cmd_quit)
 
     s = sub.add_parser("status", help="查看当前状态")
     s.add_argument("--json", action="store_true", help="以 JSON 输出")

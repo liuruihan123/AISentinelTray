@@ -4,10 +4,10 @@ macOS 与 Windows 共用同一套代码。Windows 提供打包好的 `.exe`；ma
 
 ## 0. 直接下载二进制包（推荐，无需安装 Python）
 
-到 GitHub Release（`v0.7.2`）下载对应架构的包：
+到 GitHub Release（`v0.7.3`）下载对应架构的包：
 
-- Apple Silicon（M1/M2/M3/M4）：`AISentinel-0.7.2-macos-arm64.zip`
-- Intel：`AISentinel-0.7.2-macos-x86_64.zip`
+- Apple Silicon（M1/M2/M3/M4）：`AISentinel-0.7.3-macos-arm64.zip`
+- Intel：`AISentinel-0.7.3-macos-x86_64.zip`
 - 同名 `.zip.sha256` 为校验值（`shasum -a 256 -c 文件名.zip.sha256` 可核对）
 
 解压后目录包含：`AISentinel.app`（托盘）、`bin/AISentinel`（CLI）、`bin/AISentinelHook`（Hook）、`安装并启动.command`、`使用说明.txt`。
@@ -17,7 +17,7 @@ macOS 与 Windows 共用同一套代码。Windows 提供打包好的 `.exe`；ma
 1. 在访达里**右键** `安装并启动.command` → **打开**（未签名的开源程序首次需要右键打开）。
    若仍被拦截，在终端执行：
    ```bash
-   cd ~/Downloads/AISentinel-0.7.2-macos-arm64   # 改成实际解压路径
+   cd ~/Downloads/AISentinel-0.7.3-macos-arm64   # 改成实际解压路径
    xattr -dr com.apple.quarantine .
    bash "安装并启动.command"
    ```

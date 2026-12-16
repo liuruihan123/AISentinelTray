@@ -2,7 +2,8 @@
 
 设计原则：
 * 托盘只是"读状态文件 + 调 Controller"的前端，**不承载监听逻辑**；
-  退出托盘（或托盘崩溃）不影响后台监听与保护；
+  "退出托盘"只关界面、后台监听与保护继续（软退出）；
+  "彻底退出"会恢复 AI 状态并停掉后台监听（真退出）；
 * 启动托盘时如果后台监听没在跑，会顺带把它拉起来；
 * 设置窗口与日志窗口都是独立子进程（``aisentinel settings``），
   避免 tkinter 与托盘消息循环抢主线程（尤其 macOS）。
@@ -25,7 +26,7 @@ from .backends.notify import notify
 from .config import load_config
 from .controller import Controller, LockedStateError
 from .paths import home, tray_lock_file
-from .service import listener_alive, settings_argv, start_background
+from .service import listener_alive, quit_all, settings_argv, start_background
 from .state import STATE_LABEL, State, read_state
 
 POLL_INTERVAL = 0.4
@@ -134,6 +135,13 @@ class TrayApp:
             self._notify("AISentinel 无法打开窗口", f"{exc}")
             return False
 
+    def quit_all(self) -> None:
+        """彻底退出：恢复 AI 状态并停止后台监听（托盘界面随后自行关闭）。"""
+        try:
+            quit_all(notify=True)
+        except Exception as exc:  # noqa: BLE001 - 退出失败也要让用户知道
+            self._notify("AISentinel 彻底退出失败", str(exc))
+
     def open_data_dir(self) -> bool:
         """用系统文件管理器打开数据目录。"""
         path = home()
@@ -172,6 +180,12 @@ def build_menu(pystray: Any, app: TrayApp, stop: threading.Event) -> Any:
         with contextlib.suppress(Exception):
             icon.stop()
 
+    def on_quit_all(icon: Any, _item: Any) -> None:
+        app.quit_all()
+        stop.set()
+        with contextlib.suppress(Exception):
+            icon.stop()
+
     MenuItem = pystray.MenuItem
     return pystray.Menu(
         MenuItem(lambda _item: app.status_line(), None, enabled=False),
@@ -205,7 +219,8 @@ def build_menu(pystray: Any, app: TrayApp, stop: threading.Event) -> Any:
         ),
         MenuItem("打开数据目录", lambda _icon, _item: app.open_data_dir()),
         pystray.Menu.SEPARATOR,
-        MenuItem("退出托盘（后台保护继续运行）", on_quit),
+        MenuItem("彻底退出（关闭界面 + 停止后台）", on_quit_all),
+        MenuItem("退出托盘（仅关界面，后台继续）", on_quit),
     )
 
 
@@ -323,6 +338,10 @@ def _run_popup_tray(
             with contextlib.suppress(Exception):
                 root.quit()
 
+        def on_quit_all() -> None:
+            app.quit_all()
+            on_quit()
+
         last: tuple[Any, ...] | None = None
 
         def tick() -> None:
@@ -335,7 +354,13 @@ def _run_popup_tray(
                 activation.clear()
                 try:
                     if popup is None:
-                        popup = TrayPopup(root, app, palette, on_quit=on_quit)
+                        popup = TrayPopup(
+                            root,
+                            app,
+                            palette,
+                            on_quit=on_quit,
+                            on_quit_all=on_quit_all,
+                        )
                     popup.show(click["x"], click["y"])
                 except Exception:  # noqa: BLE001 - 面板异常不能拖垮托盘
                     pass

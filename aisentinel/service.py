@@ -239,3 +239,35 @@ def stop_listener() -> int:
 
     print(f"已发送停止信号，但进程 {pid} 尚未退出，请检查后手动结束")
     return 1
+
+
+def quit_all(*, notify: bool = True) -> int:
+    """彻底退出：恢复 AI 状态并停止后台监听。
+
+    与 :func:`stop_listener` 的区别：``stop`` 只是停监听进程、保持 AI 当前
+    状态；而"彻底退出"意味着用户不想再被本程序管控，因此先把 paused /
+    locked 复位到 running——否则 Hook 仍注册在 WorkBuddy / Claude 里、会
+    继续读取到暂停状态拦截所有工具调用，而此时热键监听和托盘都已退出，
+    用户无法恢复，形成死锁。
+
+    Returns:
+        0 表示已停止或本来就没运行，1 表示停止监听失败。
+    """
+    from .controller import Controller
+    from .state import State, read_state
+
+    snap = read_state()
+    app = Controller()
+    if snap.state == State.LOCKED:
+        app.unlock("quit", notify=False)
+    elif snap.state == State.PAUSED:
+        app.resume("quit", notify=False)
+    result = stop_listener()
+    if notify:
+        from .backends.notify import notify as send_notify
+
+        send_notify(
+            "AISentinel 已彻底退出",
+            "后台监听已停止，AI 恢复运行；需要保护时重新启动程序即可。",
+        )
+    return result

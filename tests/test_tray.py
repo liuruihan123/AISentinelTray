@@ -171,7 +171,7 @@ def _fake_pystray() -> SimpleNamespace:
     return SimpleNamespace(Menu=_FakeMenu, MenuItem=_FakeMenuItem)
 
 
-def test_build_menu_items_and_actions(isolated_home: Path) -> None:
+def test_build_menu_items_and_actions(isolated_home: Path, monkeypatch) -> None:
     import threading
 
     notes: list[tuple[str, str]] = []
@@ -187,6 +187,7 @@ def test_build_menu_items_and_actions(isolated_home: Path) -> None:
     assert any("开机自启" in label for label in labels)
     assert any("设置" in label for label in labels)
     assert any("退出托盘" in label for label in labels)
+    assert any("彻底退出" in label for label in labels)
 
     toggle_item = items[1]
     assert toggle_item.kwargs["enabled"](None) is True
@@ -214,6 +215,22 @@ def test_build_menu_items_and_actions(isolated_home: Path) -> None:
     stopped: list[bool] = []
     quit_item.action(SimpleNamespace(stop=lambda: stopped.append(True)), None)
     assert stop.is_set() and stopped == [True]
+
+    # 彻底退出回调：先恢复 AI 状态，再停 icon
+    stop2 = threading.Event()
+    menu2 = tray.build_menu(fake, app, stop2)
+    items2 = [i for i in menu2.items if i is not _FakeMenu.SEPARATOR]
+    quit_all_item = next(
+        i for i in items2 if isinstance(i.text, str) and "彻底退出" in i.text
+    )
+    # 停后台监听会向测试进程发 SIGTERM，替换成空操作
+    called: list[bool] = []
+    monkeypatch.setattr(tray, "quit_all", lambda **kw: called.append(True))
+    write_state(State.PAUSED, "test")
+    stopped2: list[bool] = []
+    quit_all_item.action(SimpleNamespace(stop=lambda: stopped2.append(True)), None)
+    assert called == [True]
+    assert stop2.is_set() and stopped2 == [True]
 
 
 # ---------------------------------------------------------------------------
