@@ -79,6 +79,7 @@ def test_settings_window_save_and_status_buttons(
         win.window_var.set("0.5")
         win.record_var.set(False)
         win.rules_var.set(False)
+        win.watch_agents_var.set(True)
         win.autostart_var.set(True)
         win.targets_text.delete("1.0", "end")
         win.targets_text.insert("1.0", "claude.exe\nai-agent\nclaude.exe\n")
@@ -90,6 +91,7 @@ def test_settings_window_save_and_status_buttons(
         assert cfg["double_tap_window"] == 0.5
         assert cfg["record_actions"] is False
         assert cfg["rules_enabled"] is False
+        assert cfg["watch_agents"] is True
         assert cfg["target_processes"] == ["claude.exe", "ai-agent"]
         assert calls == ["install"]
         assert "已保存并应用" in win.msg_var.get()

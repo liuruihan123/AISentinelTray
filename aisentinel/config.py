@@ -36,9 +36,12 @@ DEFAULTS: dict[str, Any] = {
     # L1 强制挂起：暂停/锁定时挂起匹配的进程（默认空 = 关闭，避免误伤）
     # 支持进程名（python.exe / claude）或命令行子串
     "target_processes": [],
+    # 自动冻结：暂停/锁定时连带冻结识别到的 AI 代理进程
+    # （WorkBuddy / OpenAI ChatGPT·Skydive / Claude / Cursor 等，见 agents.py）
+    "watch_agents": False,
 }
 
-BOOL_KEYS = {"double_tap_lock", "record_actions", "rules_enabled"}
+BOOL_KEYS = {"double_tap_lock", "record_actions", "rules_enabled", "watch_agents"}
 
 _TRUE_WORDS = {"1", "true", "yes", "on", "y", "t", "开", "是"}
 _FALSE_WORDS = {"0", "false", "no", "off", "n", "f", "关", "否"}
@@ -54,6 +57,7 @@ LABELS: dict[str, str] = {
     "action_dedupe_window": "相同动作去抖（秒）",
     "rules_enabled": "启用规则引擎",
     "target_processes": "L1 强制挂起目标进程",
+    "watch_agents": "自动冻结 AI 代理进程",
 }
 
 _CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}

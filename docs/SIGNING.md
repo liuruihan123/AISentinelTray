@@ -20,7 +20,7 @@
 | Azure Artifact Signing（原 Trusted Signing） | 约 $9.99/月 | 商业/独立开发者 | CI 友好、无需 U 盾；但地区限制：个人目前仅限美国/加拿大，组织限美国、加拿大、欧盟、英国；中国主体个人目前不符合 |
 | 传统 OV 代码签名证书（DigiCert / Sectigo / GlobalSign 或国内 CA 代理） | 约 $150–300/年 | 国内个人/公司 | 全球可用；PFX 或 CA 云签名工具；EV 约 $400+/年且多需 USB Token，除驱动/内核外没必要为“过 SmartScreen”多花钱 |
 
-## 用 OV 证书给本项目的三个 exe 签名
+## 用 OV 证书给本项目的四个 exe 签名
 
 前置：
 1. 安装 Windows SDK（提供 `signtool.exe`），或安装证书 CA 提供的云签名工具。
@@ -29,10 +29,10 @@
 
 ```powershell
 python -m PyInstaller --noconfirm --clean packaging/aisentinel.spec
-# 产物：dist/AISentinel.exe、dist/AISentinelw.exe、dist/AISentinelTray.exe
+# 产物：dist/AISentinel.exe、dist/AISentinelw.exe、dist/AISentinelTray.exe、dist/AISentinelHook.exe
 ```
 
-签名（用仓库自带脚本，三个 exe 逐个签并校验）：
+签名（用仓库自带脚本，四个 exe 逐个签并校验）：
 
 ```powershell
 $env:AISENTINEL_CERT_PASSWORD = "你的证书密码"
@@ -44,16 +44,17 @@ $env:AISENTINEL_CERT_PASSWORD = "你的证书密码"
 ```powershell
 signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
   /f D:\certs\aisentinel.pfx /p <密码> `
-  dist\AISentinel.exe dist\AISentinelw.exe dist\AISentinelTray.exe
+  dist\AISentinel.exe dist\AISentinelw.exe dist\AISentinelTray.exe dist\AISentinelHook.exe
 
 signtool verify /pa /v dist\AISentinel.exe
 signtool verify /pa /v dist\AISentinelw.exe
 signtool verify /pa /v dist\AISentinelTray.exe
+signtool verify /pa /v dist\AISentinelHook.exe
 ```
 
 要点：
 - **必须加时间戳**（`/tr` + `/td SHA256`），否则证书过期后签名会失效。
-- 三个 exe 必须全部签；只签一个，另外两个仍会显示未知发布者。
+- 四个 exe 必须全部签；只签一部分，其余仍会显示未知发布者。
 - 签完再计算并发布 SHA-256：
 
 ```powershell
@@ -107,7 +108,7 @@ xcrun stapler staple dist/AISentinel.app
 
 ## 发布前检查清单
 
-- [ ] 三个 exe 都完成签名且 `signtool verify` 通过（或 macOS `codesign --verify --deep --strict` + `spctl -a -vv`）
+- [ ] 四个 exe 都完成签名且 `signtool verify` 通过（或 macOS `codesign --verify --deep --strict` + `spctl -a -vv`）
 - [ ] 所有文件都带时间戳
 - [ ] 源码仓库与构建产物中不包含任何私钥/证书文件
 - [ ] 发布页给出 SHA-256 与版本号

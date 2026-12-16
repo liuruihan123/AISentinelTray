@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aisentinel"
-version = "0.6.0"
-description = "Local kill-switch for AI desktop agents: tabbed settings UI, AI permission & sensitive-info interception policies, visual file protection, branded toasts, global hotkey, activity log, rule engine, force-suspend."
+version = "0.7.0"
+description = "Local kill-switch for AI desktop agents: PreToolUse hook bridge for WorkBuddy / Claude Code, AI agent process auto-freeze (WorkBuddy / Skydive / Claude / Cursor), tabbed settings UI, AI permission & sensitive-info policies, activity log, rule engine."
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}

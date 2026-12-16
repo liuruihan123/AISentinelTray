@@ -159,11 +159,32 @@ def run_doctor() -> int:
         f"敏感信息与危险操作启用 {active_presets}/{len(PRESETS)} 项"
     )
     targets = cfg.get("target_processes") or []
+    watch = bool(cfg.get("watch_agents", False))
     print(
         f"  强制挂起 : 已配置 {len(targets)} 个目标进程"
-        if targets
-        else "  强制挂起 : 未配置（仅协作式拦截）"
+        + ("，并开启自动冻结 AI 代理进程" if watch else "")
+        if (targets or watch)
+        else "  强制挂起 : 未配置（仅协作式拦截 / Hook 拦截）"
     )
+    try:
+        from .agents import detect_agents
+
+        detected = detect_agents()
+    except Exception:  # noqa: BLE001 - 诊断不能因枚举进程失败而中断
+        detected = []
+    if detected:
+        names = "、".join(f"{item.title} PID {item.pid}" for item in detected[:3])
+        suffix = f" 等 {len(detected)} 个" if len(detected) > 3 else ""
+        print(
+            f"  AI 代理进程 : {names}{suffix}（自动冻结已开启）"
+            if watch
+            else f"  AI 代理进程 : {names}{suffix}（自动冻结未开启）"
+        )
+    else:
+        print(
+            "  AI 代理进程 : 未检测到已知代理"
+            + ("（自动冻结已开启）" if watch else "（自动冻结未开启）")
+        )
     print(f"  数据目录 : {home()}")
     print("  自检结果 : 通过" if ok else "  自检结果 : 存在需要处理的问题")
     return 0 if ok else 1

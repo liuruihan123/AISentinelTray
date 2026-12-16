@@ -74,6 +74,10 @@ AISENTINEL_PYTHON=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3
 
 # 权限与敏感信息拦截策略（与设置窗口「权限与拦截」页等价）
 .venv/bin/python -m aisentinel policy show
+
+# AI 代理进程识别与自动冻结（WorkBuddy / OpenAI Skydive·ChatGPT / Claude / Cursor…）
+.venv/bin/python -m aisentinel agents
+.venv/bin/python -m aisentinel config set watch_agents true   # 可选：暂停/锁定时连带冻结它们
 ```
 
 手动验证建议顺序：
@@ -84,6 +88,9 @@ AISENTINEL_PYTHON=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3
 4. 在设置窗口「文件保护」页添加一条保护路径（如 `~/Documents`，处理选「暂停 AI」）→ 保存并应用 → 用 `aisentinel rules test file.write "写入 ~/Documents/a.txt"` 验证命中。
 5. 在设置窗口「权限与拦截」页试试：把「执行终端命令」点成「暂停 AI」，把「个人文档与相册」（已命中自己的目录时）切处理方式 → 保存并应用；用 `aisentinel policy show` 与 `aisentinel rules test shell.exec "git status"` 确认 `[pause] 权限：执行终端命令`；测完点「恢复默认」再保存。
 6. `aisentinel start` / `stop`，`aisentinel autostart install` / `status` / `uninstall`；`autostart install` 会写 `~/Library/LaunchAgents/com.aisentinel.listener.plist`（`RunAtLoad` + `LimitLoadToSessionType=Aqua`，不设 `KeepAlive`，所以 `stop` 可以真正停掉）。
+7. **Hook 桥接（WorkBuddy / Claude Code）**：在 `~/.workbuddy/settings.json` 或 `~/.claude/settings.json` 的 `hooks.PreToolUse` 里加入 `{"type":"command","command":"/你的路径/.venv/bin/python -m aisentinel hook pre-tool","timeout":10}`（`matcher` 用 `.*`，保留原文件其它键；详见 README 对应章节）。改完开新任务/重启客户端，再让 AI 读 `~/.ssh/id_rsa` 应看到「AISentinel 已拦截」；也可直接自测：
+   `echo '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/Users/me/.ssh/id_rsa"}}' | .venv/bin/python -m aisentinel hook pre-tool; echo $?`（预期输出拦截原因，退出码 2）。
+8. **OpenAI Skydive / ChatGPT 桌面端**：这类桌面代理没有公开 Hook 接口，只能进程级：`aisentinel config set watch_agents true` 后暂停/锁定会冻结 ChatGPT（含 Skydive）进程、恢复/解锁解冻；先用 `aisentinel agents` 确认识别到 `ChatGPT` / `Skydive` 进程。整应用冻结期间界面无响应属于预期，恢复后继续；该流程在 macOS 尚未真机验证。
 
 ## 5. macOS 上的界面差异
 
@@ -121,4 +128,5 @@ AISENTINEL_PYTHON=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3
 - Tk 自绘界面在 macOS 上的字体（PingFang SC）、间距与深色模式观感；
 - `osascript` 通知的显示名称与权限；
 - LaunchAgent 开机自启的权限行为与 `stop` 停止效果；
-- 以后在 Mac 上用 PyInstaller 构建 `.app`/可执行文件并签名、公证（需 Apple Developer ID）。
+- 以后在 Mac 上用 PyInstaller 构建 `.app`/可执行文件并签名、公证（需 Apple Developer ID）；
+- Hook 桥接在 macOS 客户端的实际生效情况（WorkBuddy / Claude Code 新版是否读取用户级 `settings.json` 的 `hooks`），以及 `watch_agents` 冻结 ChatGPT / Skydive 进程的实际表现。

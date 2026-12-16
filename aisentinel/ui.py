@@ -527,6 +527,9 @@ class SettingsWindow:
             value=bool(self.cfg.get("record_actions", True))
         )
         self.rules_var = tk.BooleanVar(value=bool(self.cfg.get("rules_enabled", True)))
+        self.watch_agents_var = tk.BooleanVar(
+            value=bool(self.cfg.get("watch_agents", False))
+        )
         self.autostart_var = tk.BooleanVar(value=self._autostart_enabled())
         self.status_var = tk.StringVar()
         self.listener_var = tk.StringVar()
@@ -1003,9 +1006,18 @@ class SettingsWindow:
         self._cards.append(("system", advanced))
         row += 1
         content = advanced.content
+        self._switch_row(
+            content,
+            "自动冻结 AI 代理进程",
+            "暂停/锁定时连带冻结检测到的 WorkBuddy、OpenAI Skydive / ChatGPT、"
+            "Claude、Cursor 等代理；不会冻结本工具及承载它的上层进程",
+            self.watch_agents_var,
+        )
+        self._divider(content)
         tk.Label(
             content,
-            text="每行一个进程名或命令行片段；留空 = 关闭。命中后暂停时冻结进程、恢复时解冻。",
+            text="也可以手动追加目标进程（每行一个进程名或命令行片段，留空 = 不追加）；"
+            "暂停/锁定时冻结命中的进程，恢复时解冻。",
             bg=p.surface,
             fg=p.muted,
             font=font(9),
@@ -1420,6 +1432,7 @@ class SettingsWindow:
             "record_actions": bool(self.record_var.get()),
             "rules_enabled": bool(self.rules_var.get()),
             "target_processes": targets,
+            "watch_agents": bool(self.watch_agents_var.get()),
         }
         try:
             self.cfg = save_config(updates)

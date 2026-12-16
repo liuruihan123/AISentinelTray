@@ -2,7 +2,7 @@
 
 > 给 AI 桌面代理装一个"急停按钮"，并且清楚记录它到底在电脑上干了什么。
 
-轻量、零后端的本地安全监控：按全局热键即可暂停/锁定 AI 代理的自动操作，弹出**带品牌与状态色图标的 AISentinel 通知卡片**；**自绘托盘面板**一眼看清当前状态并一键开关；**活动日志**用彩色中文时间线展示 AI 做了什么；**图形设置窗口**采用跟随系统深浅色的现代界面（固定状态卡 + 四个页签 + 圆角卡片、拨动开关、细滚动条），让普通用户自己管理**AI 权限**（AI 能不能读文件、跑命令、控制键鼠、看屏幕……）、**具体拦截什么电脑信息**（密钥凭据、浏览器密码、聊天邮件、钱包、个人文档、摄像头麦克风、危险系统命令）、受保护文件路径、后台与开机自启、强制挂起；**规则引擎 + 权限与拦截策略**按“AI 能做什么 / 碰哪些敏感信息”拦截高风险动作；**L1 强制挂起**可冻结不配合的进程。
+轻量、零后端的本地安全监控：按全局热键即可暂停/锁定 AI 代理的自动操作，弹出**带品牌与状态色图标的 AISentinel 通知卡片**；**自绘托盘面板**一眼看清当前状态并一键开关；**活动日志**用彩色中文时间线展示 AI 做了什么；**图形设置窗口**采用跟随系统深浅色的现代界面（固定状态卡 + 四个页签 + 圆角卡片、拨动开关、细滚动条），让普通用户自己管理**AI 权限**（AI 能不能读文件、跑命令、控制键鼠、看屏幕……）、**具体拦截什么电脑信息**（密钥凭据、浏览器密码、聊天邮件、钱包、个人文档、摄像头麦克风、危险系统命令）、受保护文件路径、后台与开机自启、强制挂起；**规则引擎 + 权限与拦截策略**按“AI 能做什么 / 碰哪些敏感信息”拦截高风险动作；**L1 强制挂起**可冻结不配合的进程；**WorkBuddy / Claude Code / CodeBuddy Hook 桥接**让它们的每一次读写文件、执行命令都先经过 AISentinel 判定；**AI 代理进程自动识别与冻结**覆盖 WorkBuddy、OpenAI ChatGPT·Skydive、Claude、Cursor 等，不配合的桌面代理也能立刻停住。
 
 macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/热键/自启但未实测。
 
@@ -12,26 +12,29 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 |---|---|
 | 全局热键急停 | `Ctrl+Shift+P` 单击暂停/恢复，连按两次锁定（锁定后热键失效，需托盘菜单或 CLI 解锁） |
 | 系统托盘 | `AISentinelTray.exe`（或 `aisentinel tray`）：绿=运行中、黄=已暂停、红=已锁定；左右键都弹出**自绘面板**（状态徽标 + 暂停/恢复主按钮 + 锁定/解锁 + 开机自启开关 + 设置/活动记录/数据目录/退出） |
-| 图形设置窗口 | `aisentinel settings`：现代自绘界面（跟随系统深浅色）：顶部固定状态卡（任何页签可一键暂停/锁定/解锁）+ 四个页签（基础 / 权限与拦截 / 文件保护 / 后台与高级）；拨动开关、细滚动条、固定底部操作栏；编辑热键、双击锁定、记录开关、规则总开关、**AI 权限与保护项**、**受保护文件列表**、开机自启、L1 目标进程；保存后自动重启监听生效 |
+| 图形设置窗口 | `aisentinel settings`：现代自绘界面（跟随系统深浅色）：顶部固定状态卡（任何页签可一键暂停/锁定/解锁）+ 四个页签（基础 / 权限与拦截 / 文件保护 / 后台与高级）；拨动开关、细滚动条、固定底部操作栏；编辑热键、双击锁定、记录开关、规则总开关、**AI 权限与保护项**、**受保护文件列表**、开机自启、L1 目标进程、**自动冻结 AI 代理进程**；保存后自动重启监听生效 |
 | AI 权限与拦截策略 | 设置窗口「权限与拦截」页两张卡片，逐项点击彩色按钮切换 **允许 / 仅警告 / 拦截 / 暂停 AI / 锁定 AI**：**AI 权限控制**（12 类能力：读取/写入/删除文件、执行终端命令、控制鼠标、控制键盘、查看屏幕/截屏、读写剪贴板、浏览器操作、网络访问/上传、启动/切换应用、修改系统设置；默认全部允许）；**敏感信息与危险操作**（7 个内置保护项：密钥与登录凭据、浏览器保存的密码与 Cookie、聊天与邮件记录、加密钱包与助记词、个人文档与相册、摄像头/麦克风/录音、磁盘/关机/系统修改；默认按风险启用）；存 `~/.aisentinel/policy.json`，也可 `aisentinel policy show/set/reset` |
+| WorkBuddy / Claude Code Hook 桥接 | **PreToolUse Hook**：WorkBuddy、Claude Code、CodeBuddy 每次工具调用前把工具名与入参交给 AISentinel 判定（`Bash`→`shell.exec`、`Read`→`file.read`、`Write/Edit`→`file.write`、`Glob/Grep`→`file.search`、`WebFetch`→`network.fetch`、`mcp__*`→`mcp.*`）；命中拦截返回退出码 2 直接阻止执行，暂停/锁定状态下所有工具调用一并阻止；活动日志记录每个工具动作。命令：`aisentinel hook pre-tool`，或轻量 `AISentinelHook.exe` |
+| AI 代理进程自动识别 | `aisentinel agents` 列出运行中的 WorkBuddy、OpenAI ChatGPT·Skydive、Claude / Claude Code、Codex、Cursor、Windsurf、Trae、OpenHands、browser-use、Aider、Gemini CLI；打开 `watch_agents` 后暂停/锁定会连带冻结这些进程，暂停期间新启动的代理也会被补冻（`doctor` 同步显示） |
 | 后台常驻 + 开机自启 | `start` 后台运行（不占终端），重复启动有单实例保护；`autostart install` 注册登录自启（Windows Run 键 / macOS LaunchAgent / Linux systemd user），也可直接在设置窗口或托盘里勾选 |
 | 系统通知 | Windows：AISentinel 自绘通知卡片（深/浅色自适应、状态色图标、右下角堆叠、淡入淡出，不抢焦点）；macOS `osascript`、Linux `notify-send`；缺 tkinter 时 Windows 回退 PowerShell 气泡，再失败降级终端输出 |
 | 界面主题 | 窗口/面板/通知统一调色板（`theme.py`）：自动读取系统深色模式（可用 `AISENTINEL_THEME=light\|dark` 强制），圆角卡片、按钮、开关、徽标、细滚动条全部自绘，摆脱 ttk 的 Win7 灰色默认外观 |
 | 清晰活动日志 | 一条动作一行中文时间线：时间 / 状态 / 动作类型 / 详情 / 原因；`aisentinel log` 或设置窗口“查看活动记录”可读 |
 | 文件保护 + 规则引擎 | 设置窗口「文件保护」卡片可视化维护受保护路径（按平台内置系统目录、用户目录删除、`~/.ssh`）：每条可选操作范围（全部/删除/写入/读取）与处理方式（暂停 AI / 拦截 / 锁定 AI / 仅警告）；另有 3 条内置默认规则（删根目录、改系统关键目录、删用户目录）、7 个安全保护项（见上）与自定义 JSON 正则规则 |
-| L1 强制挂起 | 配置 `target_processes` 后，暂停/锁定直接冻结目标进程（Windows `NtSuspendProcess` / macOS·Linux `SIGSTOP`），恢复时解冻 |
-| 可分发 exe | PyInstaller 一次产出控制台版 `AISentinel.exe`、无窗口版 `AISentinelw.exe`、托盘版 `AISentinelTray.exe` |
+| L1 强制挂起 + AI 代理自动冻结 | 配置 `target_processes`，或在设置窗口 / `aisentinel config set watch_agents true` 打开自动冻结：暂停/锁定冻结检测到的 AI 代理进程（Windows `NtSuspendProcess` / macOS·Linux `SIGSTOP`），恢复时解冻；暂停期间每 2 秒补冻新启动的代理；永不冻结本工具自身与承载它的祖先进程（终端 / IDE / WorkBuddy） |
+| 可分发 exe | PyInstaller 产出控制台版 `AISentinel.exe`、无窗口版 `AISentinelw.exe`、托盘版 `AISentinelTray.exe`，以及轻量 Hook 版 `AISentinelHook.exe`（约 9MB，无 tkinter/托盘依赖） |
 | 自检 | `doctor` 环境检查 + `selfcheck` 五链路自动验证（拦截/活动/日志/通知/热键） |
 
 ## 快速开始
 
 ### 方式一：用打包好的 Windows exe（普通用户）
 
-`dist/` 下是三个单文件程序，**请放在同一个目录**（托盘版/控制台版需要能找到同目录的 `AISentinelw.exe`）：
+`dist/` 下是四个单文件程序；完整版三件套**请放在同一个目录**（托盘版/控制台版需要能找到同目录的 `AISentinelw.exe`），`AISentinelHook.exe` 放任意位置即可（Hook 配置里写绝对路径）：
 
 - `AISentinelTray.exe` —— **托盘版**，双击即启动托盘并自动确保后台监听运行（推荐普通用户）
 - `AISentinel.exe` —— 控制台版，敲命令用（状态、日志、配置、自检、开机自启）
 - `AISentinelw.exe` —— 无窗口版，后台常驻与开机自启自动选用
+- `AISentinelHook.exe` —— **Hook 桥接器**（约 9MB，无 tkinter/托盘依赖），供 WorkBuddy / Claude Code / CodeBuddy 的 PreToolUse Hook 调用；放任意目录并在 Hook 配置中写绝对路径
 
 ```powershell
 # 推荐：直接双击 AISentinelTray.exe；或在终端：
@@ -41,6 +44,7 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 .\AISentinel.exe selfcheck                 # 五链路自检
 .\AISentinel.exe config show               # 查看当前配置
 .\AISentinel.exe log                       # 看 AI 干了什么
+.\AISentinel.exe agents                    # 看当前运行着哪些 AI 代理进程（WorkBuddy / Skydive / Claude…）
 .\AISentinel.exe autostart install         # 开机自动后台启动（也可在托盘/设置里勾选）
 .\AISentinel.exe autostart uninstall
 .\AISentinel.exe stop                      # 停止后台监听（不改变 AI 状态）
@@ -280,9 +284,83 @@ AI 活动记录（最近 5 条）
 - `aisentinel rules test ACTION DETAIL` 会走完整的 4 层判定（保护路径 → 高级规则 → 保护项 → 权限），可用来验证策略是否命中；`doctor` 显示“权限限制 N/12 项，敏感信息与危险操作启用 M/7 项”；
 - 保护项/权限匹配的是代理上报的 `action` 与 `detail` 文本，不读取文件内容、也不会拦截没有上报的动作或系统权限弹窗。
 
-## L1 强制挂起（不配合的代理也能停）
+## 接入 WorkBuddy / Claude Code（Hook 桥接，逐动作真正拦截）
 
-默认关闭（`target_processes: []`），可在设置窗口“高级”里每行填一个，或用 `aisentinel config set target_processes "claude.exe,ai-agent"`；配置后 `Controller` 在暂停/锁定时挂起匹配进程、恢复/解锁时解冻：
+WorkBuddy、Claude Code、CodeBuddy 支持与 Claude Code 兼容的 **`PreToolUse` Hook**：每次工具执行前，客户端把 `{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"..."}}` 从 stdin 交给外部命令；命令退出码 `2` = **阻止本次工具调用**（stderr 作为原因回给 AI），`0` = 放行。AISentinel 实现了这个入口，所以这类客户端的**每一次读写文件、执行命令、搜索、网页请求、MCP 调用**都会经过与 `check()` 完全相同的策略判定，并写入活动日志——即使代理本身一行代码都没接 SDK。
+
+### 1. 配置（改完开新任务 / 重启客户端）
+
+- **WorkBuddy**：用户级 `~/.workbuddy/settings.json`（部分版本为 `~/.codebuddy/settings.json`），项目级 `.codebuddy/settings.json`；
+- **Claude Code**：用户级 `~/.claude/settings.json`，项目级 `.claude/settings.json`；
+- 如果文件里已有其它 `hooks` 或其它设置，只需把下面 `PreToolUse` 数组项合并进去，不要覆盖原有内容。
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\E\\aisentinel\\dist\\AISentinelHook.exe",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`command` 换成你的实际路径即可：
+
+- 用打包好的 exe：`D:\E\aisentinel\dist\AISentinelHook.exe`（每次调用约 0.65 秒）；
+- 用 `pip install -e .` 安装过：`python -m aisentinel hook pre-tool`（约 0.2 秒，macOS 上用 `.venv/bin/python -m aisentinel hook pre-tool`）。
+
+### 2. 它如何翻译工具调用
+
+| 客户端工具 | AISentinel 动作 | detail |
+|---|---|---|
+| `Bash` / `Shell` / `PowerShell` / 终端命令 | `shell.exec` | 完整命令文本（`rm -rf /`、`mkfs`、`shutdown` 等规则/保护项直接命中） |
+| `Read` / `View` | `file.read` | 文件路径（读 `~/.ssh/id_rsa`、`.env`、浏览器 `Login Data` 等会被拦） |
+| `Write` / `Edit` / `MultiEdit` / `NotebookEdit` / `ApplyPatch` | `file.write` | 文件路径（含 `Documents/Desktop` 等个人目录保护项） |
+| `Delete` / `Remove` | `file.delete` | 文件路径 |
+| `Move` / `Rename` | `file.rename` | 源路径 -> 目标路径 |
+| `Glob` / `Grep` / `LS` / `Search` | `file.search` | 搜索路径 + 模式 |
+| `WebFetch` | `network.fetch` | URL |
+| `WebSearch` | `network.search` | 搜索词 |
+| `Task` / `Agent` | `agent.task` | 子任务描述 |
+| `mcp__<server>__<tool>` | `mcp.mcp__<server>__<tool>` | 工具名 + 输入 JSON（截断到 1000 字符，`.env`/`.ssh` 路径仍会命中保护项） |
+| 其它未知工具 | `tool.<名字>` | 输入 JSON 摘要 |
+
+`TodoWrite`、`AskUserQuestion`、计划模式切换等纯交互工具直接放行且不记日志，避免刷屏。
+
+### 3. 判定结果
+
+- **放行**：退出码 0，无输出；若 `record_actions` 开启，会以中文时间线写入活动日志（`aisentinel log` 可看）；
+- **仅警告**（`warn`，例如写 `Documents` 下的个人文档）：退出码 0，stdout 返回 `permissionDecision: allow` + `systemMessage` 提示，活动日志标 `已执行·警告`；
+- **拦截**（`block` / 命中文件保护或高级规则）：退出码 2，stderr 写明 `AISentinel 已拦截：命中规则「…」`，活动日志标 `已拦截·规则`；
+- **暂停 / 锁定 AI**（策略设为 `pause`/`lock`）：先切到暂停或锁定状态（通知、日志、L1 挂起与 SDK 路径完全一致），本次调用返回退出码 2；
+- 当前状态已被用户暂停/锁定：任何加进 Hook 的工具调用（含只读 `Read`/`Grep`）一律退出码 2 阻止。
+
+自测一条（不改任何配置即可验证）：
+
+```powershell
+echo '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/home/me/.ssh/id_rsa"}}' | .\dist\AISentinelHook.exe; echo "exit=$LASTEXITCODE"
+# 预期：stderr 打印「AISentinel 已拦截：命中规则「保护项：密钥与登录凭据」（或「保护路径：~/.ssh」）…」，exit=2
+```
+
+> Hook 的生效前提是客户端真的会调用 `PreToolUse`：如果客户端升级改了协议、项目配置覆盖了用户配置或你关闭了 Hook，AISentinel 不会收到这些工具调用；此时仍可用下文的 L1 强制挂起 / 自动冻结兜底。Hook 只匹配上报的工具名与入参文本，不读取文件内容。
+
+## L1 强制挂起与 AI 代理自动冻结（不配合的代理也能停）
+
+默认关闭，两条路径按需开启（可叠加）：
+
+- **`target_processes`**：手动填写进程名或命令行片段，可在设置窗口“高级”里每行填一个，或 `aisentinel config set target_processes "claude.exe,ai-agent"`；
+- **`watch_agents: true`**（设置窗口「后台与高级」页的「自动冻结 AI 代理进程」开关，或 `aisentinel config set watch_agents true`）：自动附带内置名单，暂停/锁定会冻结检测到的 **WorkBuddy / CodeBuddy、OpenAI ChatGPT·Skydive、Claude、Codex、Cursor、Windsurf、Trae、OpenHands、browser-use、Aider、Gemini CLI** 进程，无需手填。适合两类场景：**WorkBuddy 等支持 Hook 的客户端做进程级兜底**；**OpenAI Skydive 这类没有公开 Hook 的桌面代理**（目前搭载于 macOS 版 ChatGPT 桌面端）——暂停/锁定时整进程冻结，Skydive 无法继续点击或输入。先用 `aisentinel agents` 看会冻结到哪些进程。
+
+配置后 `Controller` 在暂停/锁定时挂起匹配进程、恢复/解锁时解冻；后台监听每 2 秒复查一次，暂停/锁定期间**新启动**的代理也会被补冻（事件记 `processes_suspended (source=watch)`）：
 
 ```json
 // ~/.aisentinel/config.json
@@ -293,11 +371,12 @@ AI 活动记录（最近 5 条）
 
 - 匹配：进程名 glob（含/不含 `.exe`），或命令行子串（不区分大小写）；
 - 平台实现：Windows `OpenProcess` + `ntdll.NtSuspendProcess/NtResumeProcess`；macOS/Linux `SIGSTOP/SIGCONT`；
-- 安全护栏：永不挂起自身、父进程、PID 0/4 以及 `systemd/launchd/system/kernel_task` 等系统关键进程；只恢复自己挂起过的 PID（记录在 `suspended.json`）；
+- 安全护栏：永不挂起本工具自身（`AISentinel*.exe`）、自身、父进程、**当前进程的全部祖先进程**（从终端/IDE/WorkBuddy 拉起监听时不会把它们一起冻住）、PID 0/4 以及 `systemd/launchd/system/kernel_task` 等系统关键进程；只恢复自己挂起过的 PID（记录在 `suspended.json`）；
 - 挂起情况会写入系统事件 `processes_suspended / processes_resumed`；
-- 监听进程启动时按当前状态重新应用一次（暂停中重启监听不会漏挂）。
+- 监听进程启动时按当前状态重新应用一次（暂停中重启监听不会漏挂）；
+- 注意：自动冻结是**整进程冻结**——会把该应用（含 WorkBuddy 聊天窗口 / 编辑器界面）一起冻住，直到恢复/解锁；默认关闭就是避免误冻你正在用的软件，开启前先用 `aisentinel agents` 确认名单。
 
-> 已在 Windows 上用真实子进程验证：暂停后子进程完全冻结，恢复后继续。
+> 已在 Windows 上用真实子进程验证：暂停后子进程完全冻结，恢复后继续；Hook 与单测覆盖了 WorkBuddy/Claude Code 工具映射与拦截/警告/暂停/锁定路径。
 
 ## 后台常驻、单实例与开机自启
 
@@ -361,6 +440,8 @@ aisentinel/
 ├── rules.py             # 规则引擎：文件保护路径 + 高级规则，加载/编译/匹配/保存，默认规则 + 用户 rules.json
 ├── policy.py            # 权限与敏感信息拦截策略：AI 权限目录 + 保护项目录、policy.json 校验读写、evaluate_policy
 ├── guard.py             # 代理侧拦截 SDK：规则评估 + 状态拦截 + 活动记录
+├── hooks.py             # PreToolUse Hook 桥接：工具名/入参 → action/detail，复用规则与状态判定，退出码 0/2
+├── agents.py            # 已知 AI 代理名单与识别（WorkBuddy / ChatGPT·Skydive / Claude / Cursor…）
 ├── controller.py        # 状态迁移编排：pause/resume/lock/unlock/toggle + L1 挂起钩子
 ├── service.py           # 后台生命周期：start/stop、单实例锁、子进程命令构造
 ├── diagnostics.py       # doctor（环境检查）与 selfcheck（五链路自检）
@@ -380,14 +461,16 @@ aisentinel/
     └── autostart.py     # 开机自启：Windows Run 键 / macOS LaunchAgent / systemd
 packaging/
 ├── entry.py             # PyInstaller 入口（AISentinelTray.exe 无参数默认进 tray）
-└── aisentinel.spec      # 一次构建 AISentinel.exe + AISentinelw.exe + AISentinelTray.exe
+├── hook_entry.py        # AISentinelHook.exe 入口（等价 aisentinel hook pre-tool）
+├── aisentinel.spec      # 一次构建 AISentinel.exe + AISentinelw.exe + AISentinelTray.exe
+└── aisentinel_hook.spec # 轻量构建 AISentinelHook.exe（排除 tkinter/PIL/pystray/pynput）
 docs/SIGNING.md          # Windows / macOS 代码签名与开源签名申请指南
 docs/MACOS.md            # macOS 源码运行、权限授权、验证清单与故障排查
 scripts/sign_windows.ps1 # 本地/CI 签名、校验并输出 SHA-256
 scripts/macos/install.sh # macOS 一键安装（检查 tkinter、创建 .venv、装依赖）
 AISentinel.command       # macOS 访达双击启动托盘（首次自动安装）
 examples/demo_agent.py   # 演示代理
-tests/                   # pytest：state/events/activity/rules/policy/guard/controller/service/process/tray/config/ui/cli/hotkey/theme/toast/macos_support
+tests/                   # pytest：state/events/activity/rules/policy/guard/hooks/agents/controller/service/process/tray/config/ui/cli/hotkey/theme/toast/macos_support
 LICENSE                  # MIT
 ```
 
@@ -400,14 +483,16 @@ LICENSE                  # MIT
 ```bash
 pip install -e '.[build]'
 python -m PyInstaller --noconfirm --clean packaging/aisentinel.spec
-# 产物：dist/AISentinel.exe（控制台）、dist/AISentinelw.exe（无窗口）、dist/AISentinelTray.exe（托盘）
-# 每个约 32MB（含 pynput/Pillow/tkinter），三个 exe 请放在同一目录分发
+# 产物：dist/AISentinel.exe（控制台）、dist/AISentinelw.exe（无窗口）、dist/AISentinelTray.exe（托盘，各约 32MB）
+python -m PyInstaller --noconfirm --clean packaging/aisentinel_hook.spec
+# 产物：dist/AISentinelHook.exe（Hook 桥接，约 9MB；不含 tkinter/Pillow/托盘依赖）
+# 完整版三个 exe 请放在同一目录分发；AISentinelHook.exe 可单独放任意位置
 ```
 
 - 已验证（Windows / Python 3.13.12 官方版构建）：`selfcheck` 5/5、`doctor`、`config show/set/reset`；
   冻结后的 `AISentinelTray.exe` 双击：自动拉起 `AISentinelw.exe run` 监听、第二实例被单实例拦截、真实热键暂停/恢复生效、结束托盘后监听仍存活、`stop` 正常；
   冻结后的 `AISentinelw.exe settings` / `settings --logs` 能正常创建并优雅关闭窗口（退出码 0）。
-- 开源加固构建后，用 `scripts/sign_windows.ps1` 对三个 exe 签名；详见 [docs/SIGNING.md](docs/SIGNING.md)。
+- 开源加固构建后，用 `scripts/sign_windows.ps1` 对四个 exe 签名；详见 [docs/SIGNING.md](docs/SIGNING.md)。
 - macOS 上可在 Mac 机器执行同一 spec（PyInstaller 不能跨平台构建）；macOS 的托盘/设置窗需在真机验证，首次运行要在辅助功能里授权。
 
 ## 与真实 AI 代理集成
@@ -448,8 +533,10 @@ for step in plan:
 | `aisentinel log [-n 20] [--only all\|activity\|events]` | 清晰活动记录 + 系统事件 |
 | `aisentinel rules list / test ACTION [DETAIL] / init [--force]` | 规则查看 / 测试（走完整 4 层判定）/ 初始化 |
 | `aisentinel policy show [--json]` / `policy set ID EFFECT` / `policy reset` | 查看 / 修改 / 恢复默认 AI 权限与敏感信息保护策略 |
+| `aisentinel hook [pre-tool]` | Hook 桥接：从 stdin 读 PreToolUse JSON，退出码 0 放行 / 2 拦截（WorkBuddy / Claude Code / CodeBuddy 配置用） |
+| `aisentinel agents [--json]` | 列出检测到的 AI 代理进程（WorkBuddy / OpenAI ChatGPT·Skydive / Claude / Cursor…）与自动冻结状态 |
 | `aisentinel autostart install\|uninstall\|status` | 开机自启管理 |
-| `aisentinel doctor` | 环境、权限、通知通道、托盘依赖、tkinter、监听状态、规则数、权限与保护项启用数量、L1 配置检查 |
+| `aisentinel doctor` | 环境、权限、通知通道、托盘依赖、tkinter、监听状态、规则数、权限与保护项启用数量、L1 配置、检测到的 AI 代理进程检查 |
 | `aisentinel selfcheck` | 五链路自检（拦截/活动/日志/通知/热键），输出 `结果：5/5 通过` |
 
 ## 自检与手动验证
@@ -491,7 +578,7 @@ aisentinel stop
 
 - 许可证：MIT（见 [LICENSE](LICENSE)）。
 - 签名方案与操作步骤：[docs/SIGNING.md](docs/SIGNING.md)（Windows：SignPath Foundation 免费开源签名 / OV 证书；macOS：Apple Developer ID + 公证）。
-- 签名脚本：`scripts/sign_windows.ps1`（对三个 exe 签名、校验并输出 SHA-256）。
+- 签名脚本：`scripts/sign_windows.ps1`（对四个 exe 签名、校验并输出 SHA-256）。
 - 重要澄清：**签名是发布者签一次，所有用户都不用签**；但签名不等于立刻消除 SmartScreen 警告——信誉需按稳定签名身份与下载量随时间积累。
 - 目前状态：**尚未签名/尚未向 SignPath 提交申请**；开源发布与申请前需由维护者补充公开仓库、Release、团队角色与审批流程（详见签名指南）。
 
@@ -521,8 +608,8 @@ aisentinel stop
 
 ```bash
 pip install -e '.[dev]'
-pytest            # 147 个用例（官方 Python 带 tkinter）
-# 无 tkinter 的精简 Python 自动整模块跳过界面用例：139 passed, 1 skipped
+pytest            # 183 个用例（官方 Python 带 tkinter）
+# 无 tkinter 的精简 Python 自动整模块跳过界面用例：175 passed, 1 skipped
 ruff check aisentinel tests examples
 ```
 
@@ -537,7 +624,10 @@ Windows 上若想跑界面用例，用带 tkinter 的官方 Python：
 
 ## 已知局限
 
-- 协作式拦截：不调用 `check()` 的代理只能靠 L1 强制挂起（需配置 `target_processes`）。
+- 拦截有三条路径：**SDK `check()`**（代理自己调）、**PreToolUse Hook**（WorkBuddy / Claude Code / CodeBuddy 等支持 Hook 的客户端，无需改代理代码）、**L1 强制挂起 / 自动冻结**（进程级兜底）。不走前两条的代理只能靠第三条整进程冻结。
+- Hook 桥接依赖客户端真的调用 `PreToolUse`：如果客户端不支持/关闭了 Hook、或项目配置覆盖了用户配置，工具调用不会经过 AISentinel；Hook 每次调用有固定启动开销（`AISentinelHook.exe` 约 0.65 秒，`python -m aisentinel hook pre-tool` 约 0.2 秒）；不同版本的 WorkBuddy/Claude Code 工具名可能变化，未知工具会落到 `tool.<名字>` 并按 detail 文本做保护项匹配（可在活动日志里核对实际动作名）。
+- **OpenAI Skydive**（2026-12 上线，目前仅供 macOS 版 ChatGPT 桌面端、需 macOS 26+）没有公开本地 Hook 接口：AISentinel 对它只能做进程级自动冻结（`watch_agents: true` 会匹配 `ChatGPT` / `Skydive` 进程，暂停/锁定时整应用冻结、恢复时解冻），**看不到它具体读了/写了哪个文件，也不能提前拦某一次点击**；macOS 上该路径尚未真机验证。
+- 自动冻结是整进程挂起：WorkBuddy 聊天界面、IDE 编辑器会一并停住直到恢复；默认关闭以免误冻；开启前先 `aisentinel agents` 查看名单；后台每 2 秒补冻一次，因此暂停后新启动的代理最多约 2 秒内被冻结。
 - 文件保护/规则匹配的是 `check()` 上报的动作名与 `detail` 文本，不是操作系统级文件驱动或实时磁盘监控；代理上报的 `detail` 必须包含路径（建议完整路径），否则无法命中。
 - 「AI 权限控制」与「敏感信息与危险操作保护项」同样基于上报的 `action` / `detail` 文本：权限默认全部允许（不会影响现有代理），保护项默认开启；它们不读取文件内容、也不拦截操作系统层面的权限弹窗（如 macOS TCC 辅助功能/屏幕录制授权）；`camera.*`/`mic.*` 等动作名需代理按约定上报才命中。
 - 正在执行中的单个动作无法中断，只能阻止“下一步”，所以检查点要足够密。
@@ -545,7 +635,7 @@ Windows 上若想跑界面用例，用带 tkinter 的官方 Python：
 - 通知卡片与托盘面板只在 Windows 上做了视觉验证；自绘界面完全基于 tkinter Canvas，极端 DPI/多屏组合下的缩放可能仍需微调。
 - 通知宿主是短命后台进程（单文件 exe 形态下首次唤醒需约 1 秒解包）；无 tkinter 环境回退为 PowerShell 气泡（外观为系统默认，非 AISentinel 品牌卡片）。
 - 托盘/设置窗要求 tkinter（精简 Python 可能需要安装或改用官方 Python）；冻结打包的 exe 已内置 Tk。
-- exe 尚未代码签名；当前三个单文件 exe 每个约 32MB（含 Tk/Pillow）。
+- exe 尚未代码签名；完整版三个单文件 exe 各约 32MB（含 Tk/Pillow），`AISentinelHook.exe` 约 9MB。
 - 开机自启命令不会携带自定义 `AISENTINEL_HOME`（使用默认 `~/.aisentinel`）；移动 exe 后需重新注册。
 - 设置窗口同一时间只允许打开一个（单实例锁）。
 
@@ -556,6 +646,8 @@ Windows 上若想跑界面用例，用带 tkinter 的官方 Python：
 - macOS 真机验证托盘、设置窗、热键与通知（源码测试包已提供：`AISentinel.command` + `scripts/macos/install.sh`），之后在 Mac 上用同一份 spec 构建可执行文件并签名/公证。
 - 在 README/仓库主页放一组界面截图（深色设置窗、托盘面板、通知卡片、日志窗口）。
 - 设置窗口增加自定义高级正则规则的可视化编辑与热键录制控件（AI 权限、保护项与文件保护路径已可视化）。
+- 扩展 Hook 桥接到更多客户端（如支持 Hook/插件机制的 IDE 与桌面代理），以及为 Hook 场景提供常驻低延迟守护进程（替代每次拉起子进程）。
+- 探索操作系统级文件访问审计（macOS Endpoint Security / Windows ETW·minifilter）以覆盖完全不配合的代理。
 - 规则热加载 / 规则分组与频率限制。
 - 系统级兜底：一键锁屏、断网。
 

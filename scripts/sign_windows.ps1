@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    用代码签名证书给 AISentinel 的三个 exe 签名、校验并输出 SHA-256。
+    用代码签名证书给 AISentinel 的四个 exe 签名、校验并输出 SHA-256。
 
 .DESCRIPTION
     用法（在项目根目录）：
@@ -50,7 +50,7 @@ if (-not $signtool) {
 $signToolPath = if ($signtool.Source) { $signtool.Source } else { $signtool.FullName }
 Write-Host "使用 signtool：$signToolPath"
 
-$names = @("AISentinel.exe", "AISentinelw.exe", "AISentinelTray.exe")
+$names = @("AISentinel.exe", "AISentinelw.exe", "AISentinelTray.exe", "AISentinelHook.exe")
 $files = foreach ($name in $names) {
     $full = Join-Path $DistDir $name
     if (-not (Test-Path -LiteralPath $full)) {

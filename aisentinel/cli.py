@@ -8,6 +8,8 @@ aisentinel pause|resume|lock|unlock
 aisentinel log -n 30          # 查看 AI 活动记录 + 系统事件
 aisentinel rules list|test|init
 aisentinel policy show|set|reset   # AI 权限与敏感信息保护策略
+aisentinel hook pre-tool      # 代理 Hook 桥接：拦截 WorkBuddy / Claude Code 等的工具调用
+aisentinel agents             # 列出检测到的 AI 代理进程（WorkBuddy / Skydive / Claude…）
 aisentinel autostart install|uninstall|status
 aisentinel config show|set|reset # 查看 / 修改配置
 aisentinel tray               # 启动托盘图标（无主窗口）
@@ -24,6 +26,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from typing import Any
 
@@ -162,12 +165,48 @@ def _run_listener(args: argparse.Namespace) -> int:
     print("  按 Ctrl+C 退出监听（不会改变 AI 状态）", flush=True)
     notify("AISentinel 已启动", f"{combo} 暂停 / 恢复 AI", sound)
 
+    stop_watch = threading.Event()
+    watcher = threading.Thread(
+        target=_target_watch_loop,
+        args=(stop_watch,),
+        name="aisentinel-target-watch",
+        daemon=True,
+    )
+    watcher.start()
     try:
         listener.run()
     finally:
+        stop_watch.set()
+        watcher.join(timeout=1.0)
         log_event("stopped", pid=os.getpid())
         print("\nAISentinel 监听已退出（AI 状态保持不变）", flush=True)
     return 0
+
+
+def _target_watch_loop(stop: threading.Event, interval: float = 2.0) -> None:
+    """暂停/锁定期间持续补冻新出现的 AI 代理进程（守护线程）。
+
+    仅在已有目标进程（``target_processes`` 或 ``watch_agents``）时枚举进程；
+    冻结失败只记事件，不让线程退出。
+    """
+    from .backends import process as proc
+
+    while not stop.wait(interval):
+        try:
+            if read_state().state == State.RUNNING:
+                continue
+            if not proc.configured_targets():
+                continue
+            newly = proc.enforce_pause()
+            if newly:
+                log_event(
+                    "processes_suspended",
+                    pids=[pid for pid, _ in newly],
+                    names=[name for _, name in newly],
+                    source="watch",
+                )
+        except Exception as exc:  # noqa: BLE001 - 守护线程不能因异常退出
+            log_event("error", where="watch_targets", error=repr(exc))
 
 
 def cmd_start(args: argparse.Namespace) -> int:
@@ -511,6 +550,89 @@ def cmd_selfcheck(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Hook 桥接与 AI 代理进程识别
+# ---------------------------------------------------------------------------
+def _read_hook_stdin() -> bytes:
+    """读取 Hook 客户端经 stdin 传入的 JSON（兼容无 .buffer 的文本流）。"""
+    stream = getattr(sys.stdin, "buffer", None)
+    if stream is not None:
+        return stream.read()
+    return str(sys.stdin.read() or "").encode("utf-8")
+
+
+def cmd_hook(args: argparse.Namespace) -> int:
+    """Hook 入口：处理 PreToolUse，拦截返回退出码 2，放行返回 0。"""
+    event = getattr(args, "hook_event", "pre-tool") or "pre-tool"
+    if event != "pre-tool":
+        return 0
+    try:
+        raw = _read_hook_stdin()
+    except (OSError, ValueError):
+        raw = b""
+    text = raw.decode("utf-8-sig", errors="replace").strip()
+    if not text:
+        return 0
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        # 输入格式异常时不误伤正常工具调用，只记一条事件便于排查
+        log_event("hook_error", where="parse")
+        return 0
+
+    from .hooks import evaluate_pre_tool
+
+    result = evaluate_pre_tool(payload)
+    if result.stdout:
+        sys.stdout.write(result.stdout + "\n")
+        sys.stdout.flush()
+    if result.stderr:
+        sys.stderr.write(result.stderr + "\n")
+        sys.stderr.flush()
+    return int(result.exit_code)
+
+
+def cmd_agents(args: argparse.Namespace) -> int:
+    """列出当前检测到的已知 AI 代理进程。"""
+    from .agents import KIND_LABELS, detect_agents
+
+    agents = detect_agents()
+    watch = bool(load_config().get("watch_agents", False))
+    if getattr(args, "json", False):
+        payload = {
+            "watch_agents": watch,
+            "agents": [
+                {
+                    "pid": item.pid,
+                    "name": item.name,
+                    "cmdline": item.cmdline,
+                    "family": item.family,
+                    "title": item.title,
+                    "kind": item.kind,
+                    "kind_label": KIND_LABELS.get(item.kind, item.kind),
+                }
+                for item in agents
+            ],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+    if agents:
+        print(f"检测到 {len(agents)} 个 AI 代理进程：")
+        for item in agents:
+            kind = KIND_LABELS.get(item.kind, item.kind)
+            print(f"  [{kind}] {item.title}  PID {item.pid}  {item.name}")
+    else:
+        print(
+            "未检测到已知 AI 代理进程"
+            "（WorkBuddy / ChatGPT·Skydive / Claude / Cursor 等）"
+        )
+    if watch:
+        print("自动冻结：已开启（暂停/锁定时连带冻结以上进程）")
+    else:
+        print("自动冻结：未开启（执行 aisentinel config set watch_agents true 开启）")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # 参数解析
 # ---------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
@@ -626,6 +748,25 @@ def build_parser() -> argparse.ArgumentParser:
         default="status",
     )
     au.set_defaults(func=cmd_autostart)
+
+    hk = sub.add_parser(
+        "hook",
+        help="Hook 桥接：拦截 WorkBuddy / Claude Code / CodeBuddy 的工具调用（PreToolUse）",
+    )
+    hk.add_argument(
+        "hook_event",
+        nargs="?",
+        default="pre-tool",
+        choices=("pre-tool",),
+        help="Hook 事件（默认 pre-tool，从 stdin 读 JSON）",
+    )
+    hk.set_defaults(func=cmd_hook)
+
+    ag = sub.add_parser(
+        "agents", help="列出检测到的 AI 代理进程（WorkBuddy / Skydive / Claude 等）"
+    )
+    ag.add_argument("--json", action="store_true", help="以 JSON 输出")
+    ag.set_defaults(func=cmd_agents)
 
     d = sub.add_parser("doctor", help="环境自检")
     d.set_defaults(func=cmd_doctor)

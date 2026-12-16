@@ -123,3 +123,56 @@ def test_policy_cli_show_set_reset(isolated_home: Path, capsys) -> None:
     assert "不存在" in capsys.readouterr().out
     assert main(["policy", "show"]) == 0
     assert "默认策略" in capsys.readouterr().out
+
+
+def test_agents_cli_and_watch_agents_config(
+    isolated_home: Path, capsys, monkeypatch
+) -> None:
+    import aisentinel.agents as agents_mod
+    from aisentinel.config import load_config
+
+    fake = [
+        agents_mod.AgentProcess(
+            pid=4321,
+            name="WorkBuddy-app.exe",
+            cmdline="WorkBuddy-app.exe --type=renderer",
+            family="workbuddy",
+            title="WorkBuddy",
+            kind="desktop",
+        ),
+        agents_mod.AgentProcess(
+            pid=8765,
+            name="ChatGPT",
+            cmdline="/Applications/ChatGPT.app/Contents/MacOS/ChatGPT",
+            family="skydive",
+            title="OpenAI ChatGPT · Skydive",
+            kind="desktop",
+        ),
+    ]
+    monkeypatch.setattr(agents_mod, "detect_agents", lambda: fake)
+
+    assert main(["agents"]) == 0
+    out = capsys.readouterr().out
+    assert "WorkBuddy" in out
+    assert "Skydive" in out
+    assert "PID 4321" in out
+    assert "未开启" in out
+
+    assert main(["agents", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["watch_agents"] is False
+    assert [item["pid"] for item in data["agents"]] == [4321, 8765]
+
+    assert main(["config", "set", "watch_agents", "true"]) == 0
+    assert "自动冻结 AI 代理进程" in capsys.readouterr().out
+    assert load_config()["watch_agents"] is True
+
+    assert main(["agents"]) == 0
+    assert "已开启" in capsys.readouterr().out
+
+    monkeypatch.setattr(agents_mod, "detect_agents", lambda: [])
+    assert main(["agents"]) == 0
+    assert "未检测到" in capsys.readouterr().out
+
+    assert main(["config", "set", "watch_agents", "not-bool"]) == 1
+    capsys.readouterr()

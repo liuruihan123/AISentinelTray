@@ -210,13 +210,103 @@ def _matches(info: ProcInfo, patterns: list[str]) -> bool:
     return False
 
 
-def _protected(info: ProcInfo) -> bool:
-    """当前/父进程、PID 0/4 与系统关键进程不允许被挂起。"""
+def _protected(info: ProcInfo, protected_pids: set[int] | None = None) -> bool:
+    """当前/父进程、其祖先链、PID 0/4、本工具自身与系统关键进程不允许被挂起。"""
     if info.pid in (0, 4, os.getpid(), os.getppid()):
+        return True
+    if protected_pids and info.pid in protected_pids:
         return True
     name = info.name.strip().lower()
     stem = name[:-4] if name.endswith(".exe") else name
-    return stem in _PROTECTED_NAMES
+    return stem in _PROTECTED_NAMES or stem.startswith("aisentinel")
+
+
+def _ancestor_pids() -> set[int]:
+    """枚举当前进程的全部祖先进程 PID（含自身与父进程）。
+
+    目的：AISentinel 常被终端 / IDE / WorkBuddy 拉起，自动冻结 AI 代理时
+    绝不能把承载它的上层进程一起冻住。失败时至少返回自身与父进程。
+
+    Returns:
+        PID 集合。
+    """
+    pids: set[int] = {os.getpid(), os.getppid()}
+    parent_of: dict[int, int] = {}
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class _PROCESSENTRY32W(ctypes.Structure):
+                _fields_ = [
+                    ("dwSize", wintypes.DWORD),
+                    ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long),
+                    ("dwFlags", wintypes.DWORD),
+                    ("szExeFile", wintypes.WCHAR * 260),
+                ]
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CreateToolhelp32Snapshot.argtypes = [
+                wintypes.DWORD,
+                wintypes.DWORD,
+            ]
+            kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+            kernel32.Process32FirstW.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(_PROCESSENTRY32W),
+            ]
+            kernel32.Process32FirstW.restype = wintypes.BOOL
+            kernel32.Process32NextW.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(_PROCESSENTRY32W),
+            ]
+            kernel32.Process32NextW.restype = wintypes.BOOL
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+            kernel32.CloseHandle.restype = wintypes.BOOL
+
+            TH32CS_SNAPPROCESS = 0x00000002
+            snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+            if snapshot and snapshot != wintypes.HANDLE(-1).value:
+                try:
+                    entry = _PROCESSENTRY32W()
+                    entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
+                    ok = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+                    while ok:
+                        parent_of[int(entry.th32ProcessID)] = int(
+                            entry.th32ParentProcessID
+                        )
+                        ok = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+                finally:
+                    kernel32.CloseHandle(snapshot)
+        else:
+            r = subprocess.run(
+                ["ps", "-eo", "pid=,ppid="],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            for line in r.stdout.splitlines():
+                parts = line.split()
+                if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                    parent_of[int(parts[0])] = int(parts[1])
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return pids
+
+    current = os.getpid()
+    for _ in range(64):
+        parent = parent_of.get(current)
+        if not parent or parent in pids:
+            break
+        pids.add(parent)
+        current = parent
+    return pids
 
 
 def _read_suspended() -> dict[str, str]:
@@ -247,13 +337,26 @@ def _write_suspended(data: dict[str, str]) -> None:
 
 
 def configured_targets() -> list[str]:
-    """读取配置里的目标进程模式列表。"""
-    raw = load_config().get("target_processes") or []
+    """读取配置里的目标进程模式列表。
+
+    配置 ``watch_agents: true`` 时，自动附带内置 AI 代理进程名单
+    （WorkBuddy / OpenAI ChatGPT·Skydive / Claude / Cursor 等），
+    这样暂停/锁定会连带冻结正在运行的代理进程，无需手填进程名。
+    """
+    cfg = load_config()
+    raw = cfg.get("target_processes") or []
     if isinstance(raw, str):
         raw = [raw]
     if not isinstance(raw, list):
-        return []
-    return [str(x) for x in raw if str(x).strip()]
+        raw = []
+    patterns = [str(x).strip() for x in raw if str(x).strip()]
+    if cfg.get("watch_agents", False):
+        from ..agents import agent_suspend_patterns
+
+        for pattern in agent_suspend_patterns():
+            if pattern not in patterns:
+                patterns.append(pattern)
+    return patterns
 
 
 def suspend_targets(patterns: list[str]) -> list[tuple[int, str]]:
@@ -269,9 +372,10 @@ def suspend_targets(patterns: list[str]) -> list[tuple[int, str]]:
     if not pats:
         return []
     already = _read_suspended()
+    protected_pids = _ancestor_pids()
     results: list[tuple[int, str]] = []
     for info in list_processes():
-        if _protected(info) or not _matches(info, pats):
+        if _protected(info, protected_pids) or not _matches(info, pats):
             continue
         if str(info.pid) in already:
             continue
