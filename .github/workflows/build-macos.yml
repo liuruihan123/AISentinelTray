@@ -60,9 +60,10 @@ jobs:
         run: |
           set -euo pipefail
           export AISENTINEL_HOME="$(mktemp -d)"
-          test "$(./dist/AISentinel -V)" = "aisentinel 0.7.0"
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
+          test "$(./dist/AISentinel -V)" = "aisentinel $VERSION"
           ./dist/AISentinel agents >/dev/null
-          test "$(./dist/AISentinel.app/Contents/MacOS/AISentinelTray -V)" = "aisentinel 0.7.0"
+          test "$(./dist/AISentinel.app/Contents/MacOS/AISentinelTray -V)" = "aisentinel $VERSION"
 
           echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git status"}}' | ./dist/AISentinelHook
           set +e

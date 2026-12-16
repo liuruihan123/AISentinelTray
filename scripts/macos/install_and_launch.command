@@ -2,8 +2,8 @@
 # AISentinel macOS 二进制包：首次使用双击本文件。
 #
 # 若提示“无法打开 / 来自身份不明的开发者”，先在终端执行：
-#   xattr -dr com.apple.quarantine "/path/to/AISentinel-0.7.0-macos-arm64"
-#   bash "/path/to/AISentinel-0.7.0-macos-arm64/安装并启动.command"
+#   xattr -dr com.apple.quarantine "/path/to/AISentinel-0.7.1-macos-arm64"
+#   bash "/path/to/AISentinel-0.7.1-macos-arm64/安装并启动.command"
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"

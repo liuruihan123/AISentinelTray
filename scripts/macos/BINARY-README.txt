@@ -13,7 +13,7 @@ AISentinel macOS 二进制包（开箱即用，无需安装 Python）
 1. 在访达里右键「安装并启动.command」→ 选择「打开」。
    （未签名的开源程序第一次需要右键打开；如果仍被系统拦下，打开“终端”执行：）
 
-     cd ~/Downloads/AISentinel-0.7.0-macos-arm64    # 改成你解压后的实际路径
+     cd ~/Downloads/AISentinel-0.7.1-macos-arm64    # 改成你解压后的实际路径
      xattr -dr com.apple.quarantine .
      bash "安装并启动.command"
 
