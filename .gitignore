@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.smoke-home/
+.e2e-home/
+.e2e-home2/
+.exe-home/
+.e2e-*.log
+.ui-*.log
+.ui-shot-*.png
+.tray-home/
+.ui-home/
+# 代码签名私钥/证书绝不入库
+*.pfx
+*.p12
+*.pvk
+*.key
+*.cer
