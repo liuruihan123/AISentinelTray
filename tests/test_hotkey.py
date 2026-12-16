@@ -96,17 +96,18 @@ def test_single_tap() -> None:
 
 def test_double_tap_triggers_lock() -> None:
     hits: list[str] = []
+    # 时间窗放宽到 0.2s：两次 _fire 紧挨着调用，避免慢 CI 上线程序调度
+    # 延迟超过旧窗口（0.05s）导致误判成两次单击。
     listener = HotkeyListener(
         "<ctrl>+<shift>+p",
         lambda: hits.append("single"),
         lambda: hits.append("double"),
-        0.05,
+        0.2,
     )
     listener._fire()
-    time.sleep(0.01)
     listener._fire()
     _wait_for(lambda: len(hits), 1)
-    time.sleep(0.1)  # 确保单击定时器已被取消
+    time.sleep(0.3)  # 确保单击定时器已被取消
     assert hits == ["double"]
 
 
@@ -114,13 +115,12 @@ def test_double_tap_without_lock_callback_falls_back_to_single() -> None:
     """回归测试：关闭双击锁定时，连按两次不能吞掉操作。"""
     hits: list[str] = []
     listener = HotkeyListener(
-        "<ctrl>+<shift>+p", lambda: hits.append("single"), None, 0.05
+        "<ctrl>+<shift>+p", lambda: hits.append("single"), None, 0.2
     )
     listener._fire()
-    time.sleep(0.01)
     listener._fire()
     _wait_for(lambda: len(hits), 1)
-    time.sleep(0.1)
+    time.sleep(0.3)
     assert hits == ["single"]
 
 
