@@ -102,7 +102,7 @@ jobs:
           test -x "$CHECK/$NAME/bin/AISentinel"
           test -x "$CHECK/$NAME/安装并启动.command"
           rm -rf "$CHECK"
-          shasum -a 256 "release/$NAME.zip" | awk '{print $1 "  " $2}' > "release/$NAME.zip.sha256"
+          (cd release && shasum -a 256 "$NAME.zip" > "$NAME.zip.sha256")
           ls -la release
 
       - name: Upload workflow artifact
