@@ -14,7 +14,7 @@ macOS 与 Windows 为一级支持（同一套代码），Linux 已实现通知/�
 | 系统托盘 | `AISentinelTray.exe`（或 `aisentinel tray`）：绿=运行中、黄=已暂停、红=已锁定；左右键都弹出**自绘面板**（状态徽标 + 暂停/恢复主按钮 + 锁定/解锁 + 开机自启开关 + 设置/活动记录/数据目录/退出） |
 | 图形设置窗口 | `aisentinel settings`：现代自绘界面（跟随系统深浅色）：顶部固定状态卡（任何页签可一键暂停/锁定/解锁）+ 四个页签（基础 / 权限与拦截 / 文件保护 / 后台与高级）；拨动开关、细滚动条、固定底部操作栏；编辑热键、双击锁定、记录开关、规则总开关、**AI 权限与保护项**、**受保护文件列表**、开机自启、L1 目标进程、**自动冻结 AI 代理进程**；保存后自动重启监听生效 |
 | AI 权限与拦截策略 | 设置窗口「权限与拦截」页两张卡片，逐项点击彩色按钮切换 **允许 / 仅警告 / 拦截 / 暂停 AI / 锁定 AI**：**AI 权限控制**（12 类能力：读取/写入/删除文件、执行终端命令、控制鼠标、控制键盘、查看屏幕/截屏、读写剪贴板、浏览器操作、网络访问/上传、启动/切换应用、修改系统设置；默认全部允许）；**敏感信息与危险操作**（7 个内置保护项：密钥与登录凭据、浏览器保存的密码与 Cookie、聊天与邮件记录、加密钱包与助记词、个人文档与相册、摄像头/麦克风/录音、磁盘/关机/系统修改；默认按风险启用）；存 `~/.aisentinel/policy.json`，也可 `aisentinel policy show/set/reset` |
-| WorkBuddy / Claude Code Hook 桥接 | **PreToolUse Hook**：WorkBuddy、Claude Code、CodeBuddy 每次工具调用前把工具名与入参交给 AISentinel 判定（`Bash`→`shell.exec`、`Read`→`file.read`、`Write/Edit`→`file.write`、`Glob/Grep`→`file.search`、`WebFetch`→`network.fetch`、`mcp__*`→`mcp.*`）；命中拦截返回退出码 2 直接阻止执行，暂停/锁定状态下所有工具调用一并阻止；活动日志记录每个工具动作。命令：`aisentinel hook pre-tool`，或轻量 `AISentinelHook.exe` |
+| WorkBuddy / Claude Code Hook 桥接 | **PreToolUse Hook**：WorkBuddy、Claude Code、CodeBuddy 每次工具调用前把工具名与入参交给 AISentinel 判定（`Bash`→`shell.exec`、`Read`→`file.read`、`Write/Edit`→`file.write`、`Glob/Grep`→`file.search`、`WebFetch`→`network.fetch`、`mcp__browser__*`/`mcp__playwright__*`→`browser.*`（受「浏览器操作」权限控制）、其它 `mcp__*`→`mcp.*`）；命中拦截返回退出码 2 直接阻止执行，暂停/锁定状态下所有工具调用一并阻止；活动日志记录每个工具动作。命令：`aisentinel hook pre-tool`，或轻量 `AISentinelHook.exe` |
 | AI 代理进程自动识别 | `aisentinel agents` 列出运行中的 WorkBuddy、OpenAI ChatGPT·Skydive、Claude / Claude Code、Codex、Cursor、Windsurf、Trae、OpenHands、browser-use、Aider、Gemini CLI；打开 `watch_agents` 后暂停/锁定会连带冻结这些进程，暂停期间新启动的代理也会被补冻（`doctor` 同步显示） |
 | 后台常驻 + 开机自启 | `start` 后台运行（不占终端），重复启动有单实例保护；`autostart install` 注册登录自启（Windows Run 键 / macOS LaunchAgent / Linux systemd user），也可直接在设置窗口或托盘里勾选 |
 | 系统通知 | Windows：AISentinel 自绘通知卡片（深/浅色自适应、状态色图标、右下角堆叠、淡入淡出，不抢焦点）；macOS `osascript`、Linux `notify-send`；缺 tkinter 时 Windows 回退 PowerShell 气泡，再失败降级终端输出 |
@@ -333,7 +333,8 @@ WorkBuddy、Claude Code、CodeBuddy 支持与 Claude Code 兼容的 **`PreToolUs
 | `WebFetch` | `network.fetch` | URL |
 | `WebSearch` | `network.search` | 搜索词 |
 | `Task` / `Agent` | `agent.task` | 子任务描述 |
-| `mcp__<server>__<tool>` | `mcp.mcp__<server>__<tool>` | 工具名 + 输入 JSON（截断到 1000 字符，`.env`/`.ssh` 路径仍会命中保护项） |
+| `mcp__browser__*` / `mcp__playwright__*`（浏览器自动化） | `browser.navigate` / `browser.click` / `browser.type` / `browser.key` / `browser.exec` / `browser.tab` 等 | 工具名 + URL / 文本 / 选择器（受「浏览器操作」权限控制，也可用自定义 detail 规则匹配具体网址） |
+| `mcp__<server>__<tool>`（其它 MCP） | `mcp.mcp__<server>__<tool>` | 工具名 + 输入 JSON（截断到 1000 字符，`.env`/`.ssh` 路径仍会命中保护项） |
 | 其它未知工具 | `tool.<名字>` | 输入 JSON 摘要 |
 
 `TodoWrite`、`AskUserQuestion`、计划模式切换等纯交互工具直接放行且不记日志，避免刷屏。

@@ -176,6 +176,71 @@ def _tool_slug(tool_name: str) -> str:
     return slug or "unknown"
 
 
+# 常见浏览器自动化 MCP 前缀：WorkBuddy 内置浏览器 / Playwright / browser-use / DevTools
+_BROWSER_PREFIXES = (
+    "mcp__browser__",
+    "mcp__playwright__",
+    "mcp__browser_use__",
+    "mcp__browseruse__",
+    "mcp__chrome_devtools__",
+)
+
+# 动作词 → browser.* 子动作；按此顺序匹配，命中即停
+_BROWSER_VERBS: tuple[tuple[str, frozenset[str]], ...] = (
+    ("navigate", frozenset({"navigate", "goto", "back", "forward", "reload", "open"})),
+    ("click", frozenset({"click", "dblclick"})),
+    ("type", frozenset({"type", "fill", "input"})),
+    ("key", frozenset({"key", "keypress", "keyboard", "press"})),
+    ("scroll", frozenset({"scroll"})),
+    ("hover", frozenset({"hover", "move"})),
+    ("drag", frozenset({"drag"})),
+    ("select", frozenset({"select", "choose"})),
+    ("screenshot", frozenset({"screenshot", "snapshot"})),
+    ("exec", frozenset({"execute", "evaluate", "eval", "script"})),
+    ("tab", frozenset({"tab", "tabs", "window"})),
+)
+
+
+def _classify_browser_tool(
+    tool_name: str, data: Mapping[str, Any]
+) -> tuple[str, str] | None:
+    """把浏览器自动化 MCP 工具映射为 ``browser.*`` 动作。
+
+    例如 ``mcp__browser__tab_goto`` → ``browser.navigate``、``cua_click`` →
+    ``browser.click``、``cua_type`` → ``browser.type``。detail 带上 URL / 文本 /
+    选择器，让「敏感信息与危险操作」的 detail 正则与自定义规则也能命中具体页面。
+
+    Returns:
+        ``(action, detail)``；不是浏览器工具时返回 ``None``。
+    """
+    low = tool_name.strip().lower()
+    name = ""
+    for prefix in _BROWSER_PREFIXES:
+        if low.startswith(prefix):
+            name = low[len(prefix) :]
+            break
+    if not name:
+        return None
+    words = set(re.split(r"[^a-z0-9]+", name))
+    verb = ""
+    for candidate, keys in _BROWSER_VERBS:
+        if words & keys:
+            verb = candidate
+            break
+    if not verb:
+        verb = _tool_slug(name)
+    parts = [name]
+    url = _first_text(data, "url", "uri", "href")
+    if url:
+        parts.append(url)
+    target = _first_text(data, "text", "value", "selector", "element", "ref", "query")
+    if target:
+        parts.append(target)
+    if len(parts) == 1 and data:
+        parts.append(_compact(data))
+    return f"browser.{verb}", _clip(" ".join(parts))
+
+
 def classify_tool(tool_name: str, tool_input: Any = None) -> tuple[str, str]:
     """把客户端工具调用映射为 ``(action, detail)``。
 
@@ -274,6 +339,9 @@ def classify_tool(tool_name: str, tool_input: Any = None) -> tuple[str, str]:
         return "", ""
 
     if lower.startswith("mcp__"):
+        browser = _classify_browser_tool(tool, data)
+        if browser is not None:
+            return browser
         return f"mcp.{_tool_slug(tool)}", _clip(
             " ".join(
                 part

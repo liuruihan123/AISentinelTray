@@ -71,6 +71,65 @@ def test_classify_mcp_and_unknown_tools() -> None:
     assert hooks.classify_tool("", {}) == ("", "")
 
 
+@pytest.mark.parametrize(
+    ("tool", "tool_input", "action", "needle"),
+    [
+        (
+            "mcp__browser__tab_goto",
+            {"url": "https://example.com/account"},
+            "browser.navigate",
+            "example.com/account",
+        ),
+        (
+            "mcp__browser__cua_click",
+            {"selector": "#submit"},
+            "browser.click",
+            "#submit",
+        ),
+        ("mcp__browser__dom_cua_type", {"text": "hello"}, "browser.type", "hello"),
+        (
+            "mcp__browser__cua_keypress",
+            {"keys": ["Enter"]},
+            "browser.key",
+            "keypress",
+        ),
+        ("mcp__browser__cua_scroll", {"direction": "down"}, "browser.scroll", "scroll"),
+        ("mcp__browser__tab_screenshot", {}, "browser.screenshot", "screenshot"),
+        (
+            "mcp__browser__cua_execute",
+            {"code": "document.title"},
+            "browser.exec",
+            "execute",
+        ),
+        ("mcp__browser__tabs_new", {"url": "https://a.test"}, "browser.tab", "a.test"),
+        (
+            "mcp__playwright__browser_click",
+            {"element": "提交", "ref": "e3"},
+            "browser.click",
+            "提交",
+        ),
+    ],
+)
+def test_classify_browser_tools(
+    tool: str, tool_input: dict, action: str, needle: str
+) -> None:
+    got_action, detail = hooks.classify_tool(tool, tool_input)
+    assert got_action == action
+    assert needle in detail
+
+
+def test_browser_capability_blocks_browser_tools(isolated_home: Path) -> None:
+    save_policy(capabilities={"browser": "block"})
+    blocked = _pre("mcp__browser__tab_goto", {"url": "https://bank.example"})
+    assert blocked.exit_code == 2
+    assert blocked.action == "browser.navigate"
+    assert "权限：浏览器操作" in blocked.reason
+    assert "已拦截" in blocked.stderr
+    # 只限制浏览器，其他类别照常放行
+    allowed = _pre("Read", {"file_path": "C:/proj/README.md"})
+    assert allowed.exit_code == 0
+
+
 def _pre(tool: str, tool_input: dict) -> hooks.HookResult:
     return hooks.evaluate_pre_tool(
         {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}
